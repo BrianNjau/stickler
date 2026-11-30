@@ -7,6 +7,7 @@ import { saveAccount, useAccount, type Account, type SettingsPatch } from '@/lib
 import { signOut, useAuth } from '@/lib/auth';
 import { env } from '@/lib/env';
 import { resetIntro } from '@/lib/firstRun';
+import { prefs as devicePrefs, useSoundsOn } from '@/lib/prefs';
 import {
   Button,
   Card,
@@ -64,6 +65,7 @@ function EditableSettings({ account }: { account: Account }) {
   const { tint } = useTheme();
   const [day, setDay] = useState<DayProfile>(() => dayProfileFrom(account));
   const [prefs, setPrefs] = useState<Prefs>(() => prefsFrom(account));
+  const soundsOn = useSoundsOn();
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -147,6 +149,12 @@ function EditableSettings({ account }: { account: Account }) {
           description="Round ends, block starts and the evening sweep. Never more than two nudges a day."
           value={prefs.notifications}
           onChange={(v) => setPrefs({ ...prefs, notifications: v })}
+        />
+        <ToggleRow
+          label="Sounds"
+          description="The chime when a round ends. This device only. On iPhone the silent switch always wins."
+          value={soundsOn}
+          onChange={devicePrefs.setSoundsOn}
         />
       </Section>
 

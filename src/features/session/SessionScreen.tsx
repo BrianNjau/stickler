@@ -1,22 +1,29 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useStore } from 'zustand';
 
+import { useAuth } from '@/lib/auth';
+import { dayActions, tasksOf, useDay, useSync, useTangents, xpOf, type DayTask } from '@/lib/day';
+import { sessionActions, useSessionStore, useSessionView } from '@/lib/session';
+import { formatClock, formatObserved, GUARD, observedMs } from '@/lib/timer/clock';
 import {
   Button,
-  chime,
   elevation,
   glow,
-  haptic,
+  MascotBubble,
+  Pill,
+  radius,
   Ring,
   SessionGlow,
   Sheet,
   size,
   Snitch,
   space,
+  StatNumber,
   TaskCard,
   Text,
   TextField,
@@ -28,75 +35,58 @@ import {
 import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
 
 import { sessionCopy as copy } from './copy';
-import { sessionPreview as P } from './preview';
-import { SessionReady } from './SessionReady';
 
 const RING = 268;
 const GLOW = 380;
 
-const clock = (s: number) => {
-  const t = Math.max(0, Math.ceil(s));
-  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-};
-const hms = (s: number) => {
-  const t = Math.floor(s);
-  return `${String(Math.floor(t / 3600)).padStart(2, '0')}:${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-};
+const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-/** The Snitch's REC strip: it is the one doing the observing, so it goes when the Snitch does. */
-function RecStrip({ observed, share }: { observed: number; share: number }) {
+// ── the Snitch's surveillance: REC strip and the vignette, from real interruption data ──────────
+
+function RecStrip({ observed, suspicion }: { observed: number; suspicion: number }) {
   const { theme } = useTheme();
   return (
-    <View style={[styles.rec, { backgroundColor: theme.snitchBg }]} accessible accessibilityLabel={`${copy.observed} ${hms(observed)}. ${copy.tabs(Math.round(share * 100))}`}>
+    <View
+      style={[styles.rec, { backgroundColor: theme.snitchBg, borderBottomColor: theme.snitch }]}
+      accessible
+      accessibilityLabel={`${copy.observed} ${formatObserved(observed)}. ${copy.suspicion(suspicion)}`}
+    >
       <View style={[styles.recDot, { backgroundColor: theme.snitch }]} />
       <Text variant="label" fg={theme.snitch}>
         {copy.rec}
       </Text>
-      <Text variant="label" fg={theme.ink2} style={styles.grow}>
-        {copy.observed} {hms(observed)}
+      <Text variant="label" fg={theme.ink2} style={styles.grow} numberOfLines={1}>
+        {copy.observed} {formatObserved(observed)}
       </Text>
-      <Text variant="mono" fg={theme.ink2}>
-        {Math.round(share * 100)}%
-      </Text>
+      <StatNumber value={suspicion} format={(n) => `${n}%`} variant="mono" color="ink2" />
       <View style={[styles.recBar, { backgroundColor: theme.line }]}>
-        <View style={[styles.recFill, { width: `${share * 100}%`, backgroundColor: theme.snitch }]} />
+        <View style={[styles.recFill, { width: `${suspicion}%`, backgroundColor: theme.snitch }]} />
       </View>
     </View>
   );
 }
 
-function Pips({ round, of, done }: { round: number; of: number; done: boolean }) {
+/**
+ * The prototype's vignette, without a gradient (one gradient, four places): viewfinder brackets in
+ * the corners and a frame whose strength follows suspicion. Hot at 60%+.
+ */
+function Vignette({ suspicion }: { suspicion: number }) {
   const { theme } = useTheme();
+  const hot = suspicion >= GUARD.hot;
+  const strength = 0.15 + Math.min(1, suspicion / 100) * 0.55;
+  const bracket = { borderColor: theme.snitch, opacity: hot ? 0.85 : 0.55 };
   return (
-    <View style={styles.pipsRow} accessible accessibilityLabel={copy.round(round, of)}>
-      {Array.from({ length: of }, (_, i) => (
-        <View key={i} style={[styles.pip, { backgroundColor: done || i < round ? theme.amber : theme.line2 }]} />
-      ))}
-      <Text variant="mono" color="ink3" style={styles.pipText}>
-        {copy.round(round, of)}
-      </Text>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[StyleSheet.absoluteFill, { borderWidth: hot ? 6 : 3, borderColor: theme.snitch, opacity: suspicion > 0 ? strength : 0 }]} />
+      <View style={[styles.vf, styles.tl, bracket]} />
+      <View style={[styles.vf, styles.tr, bracket]} />
+      <View style={[styles.vf, styles.bl, bracket]} />
+      <View style={[styles.vf, styles.br, bracket]} />
     </View>
   );
 }
 
-function RoundButton({ label, icon: Icon, onPress }: { label: string; icon: typeof BookOpen; onPress: () => void }) {
-  const { theme } = useTheme();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={() => {
-        haptic('press');
-        onPress();
-      }}
-      style={[styles.round, { backgroundColor: theme.focusCard, borderColor: theme.line2 }]}
-    >
-      <Icon size={20} color={theme.ink} />
-    </Pressable>
-  );
-}
-
-function SnitchTile({ line }: { line: string }) {
+function SnitchTile({ line, hot }: { line: string; hot: boolean }) {
   const { theme } = useTheme();
   return (
     <View style={styles.snitchRow} accessible accessibilityLabel={`The Snitch says: ${line}`} accessibilityLiveRegion="polite">
@@ -109,90 +99,297 @@ function SnitchTile({ line }: { line: string }) {
         </Text>
       </View>
       <View style={[styles.snitchTile, { backgroundColor: theme.focusCard, borderColor: theme.line2 }, elevation.raised]}>
-        <Snitch mood="watch" size={48} />
+        <Snitch mood={hot ? 'angry' : 'watch'} size={48} />
         <View style={[styles.snitchLed, { backgroundColor: theme.snitch }]} />
       </View>
     </View>
   );
 }
 
-function SessionBody({ demoSeconds }: { demoSeconds: number | null }) {
+function RoundButton({ label, icon: Icon, onPress, active }: { label: string; icon: typeof BookOpen; onPress: () => void; active?: boolean }) {
+  const { theme } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: !!active }}
+      onPress={onPress}
+      style={[styles.round, { backgroundColor: active ? theme.sky : theme.focusCard, borderColor: theme.line2 }]}
+    >
+      <Icon size={20} color={active ? theme.onSky : theme.ink} />
+    </Pressable>
+  );
+}
+
+function Pips({ round, of, done }: { round: number; of: number; done: number }) {
+  const { theme } = useTheme();
+  return (
+    <View style={styles.pipsRow} accessible accessibilityLabel={copy.roundPill(round, of)}>
+      {Array.from({ length: of }, (_, i) => (
+        <View key={i} style={[styles.pip, { backgroundColor: i < done ? theme.amber : i === done ? theme.ink3 : theme.line2 }]} />
+      ))}
+      <Text variant="mono" color="ink3" style={styles.pipText}>
+        {copy.round(round, of)}
+      </Text>
+    </View>
+  );
+}
+
+/** A strip under the ring (sprint, urge hold, study trip), accented in the tint of what it is. */
+function Banner({ children, tone }: { children: ReactNode; tone: 'sky' | 'mint' | 'butter' }) {
+  const { theme, tint } = useTheme();
+  return <View style={[styles.banner, { backgroundColor: theme.focusCard, borderLeftColor: tint(tone).bg }]}>{children}</View>;
+}
+
+// ── sheets: the study-trip launchpad and the parking lot ────────────────────────────────────────
+
+function TripSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { theme } = useTheme();
+  const sources = useStore(useSessionStore, (s) => s.local.sources);
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const go = (source: string, link: string | null) => {
+    sessionActions.startTrip(source, link);
+    onClose();
+    if (link) Linking.openURL(/^https?:\/\//.test(link) ? link : `https://${link}`).catch(() => {});
+  };
+  return (
+    <Sheet visible={open} title={copy.trip.title} onClose={onClose}>
+      <Text color="ink2">{copy.trip.body}</Text>
+      {sources.length === 0 && (
+        <Text variant="small" color="ink3">
+          {copy.trip.none}
+        </Text>
+      )}
+      {sources.map((s) => (
+        <View key={s.name} style={styles.sourceRow}>
+          <Button label={`${s.name} ↗`} variant="secondary" size="md" onPress={() => go(s.name, s.url)} style={styles.grow} />
+          <Pressable accessibilityRole="button" accessibilityLabel={copy.trip.remove(s.name)} onPress={() => sessionActions.removeSource(s.name)} hitSlop={8} style={styles.iconBtn}>
+            <X size={18} color={theme.ink3} />
+          </Pressable>
+        </View>
+      ))}
+      <Button label={copy.trip.elsewhere} variant="secondary" size="md" onPress={() => go(copy.trip.elsewhere, null)} />
+      <Text variant="label" color="ink3">
+        {copy.trip.addTitle}
+      </Text>
+      <TextField label={copy.trip.name} value={name} onChangeText={setName} placeholder={copy.trip.namePlaceholder} />
+      <TextField label={copy.trip.url} value={url} onChangeText={setUrl} placeholder={copy.trip.urlPlaceholder} autoCapitalize="none" keyboardType="url" />
+      <Button
+        label={copy.trip.add}
+        variant="quiet"
+        disabled={!name.trim() || !url.trim()}
+        onPress={() => {
+          sessionActions.addSource(name, url);
+          setName('');
+          setUrl('');
+        }}
+      />
+    </Sheet>
+  );
+}
+
+function ParkSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [body, setBody] = useState('');
+  const urge = useStore(useSessionStore, (s) => s.local.urge);
+  const park = () => {
+    if (!body.trim()) return;
+    sessionActions.park(body);
+    setBody('');
+    onClose();
+  };
+  return (
+    <Sheet visible={open} title={copy.park} onClose={onClose}>
+      <TextField label={copy.parkSheet.label} value={body} onChangeText={setBody} placeholder={copy.parkSheet.placeholder} onSubmitEditing={park} returnKeyType="done" autoFocus />
+      <Button label={copy.parkSheet.cta} onPress={park} disabled={!body.trim()} />
+      {!urge && (
+        <Button
+          label={copy.urge.hold}
+          variant="secondary"
+          onPress={() => {
+            sessionActions.holdUrge();
+            onClose();
+          }}
+        />
+      )}
+    </Sheet>
+  );
+}
+
+function ParkingLot({ uid }: { uid: string | null }) {
+  const tangents = useTangents(uid);
+  return (
+    <View style={styles.section}>
+      <Text variant="label" color="ink3">
+        {copy.parked}
+      </Text>
+      {tangents.length === 0 ? (
+        <Text variant="small" color="ink3">
+          {copy.parkedEmpty}
+        </Text>
+      ) : (
+        tangents.slice(0, 6).map((t) => (
+          <Text key={t.id} variant="small" color="ink2">
+            · {t.body}
+          </Text>
+        ))
+      )}
+    </View>
+  );
+}
+
+// ── the result ─────────────────────────────────────────────────────────────────────────────────
+
+function Result({ title }: { title: string }) {
+  const { theme } = useTheme();
+  const result = useStore(useSessionStore, (s) => s.result);
+  const { session: s } = useSessionView();
+  const drifts = s?.driftCount ?? 0;
+  return (
+    <View style={styles.resultCol}>
+      <Text variant="label" fg={theme.good}>
+        {copy.done.title}
+      </Text>
+      <Text variant="h1" style={styles.center} accessibilityRole="header">
+        {title}
+      </Text>
+      {result && (
+        <StatNumber value={result.xp + (result.clean ? 25 : 0)} format={(n) => copy.done.xp(n)} variant="h2" fg={theme.good} style={styles.center} />
+      )}
+      <Text color="ink2" style={styles.center}>
+        {result?.clean ?? drifts === 0 ? copy.done.clean : copy.done.drifted(drifts)}
+      </Text>
+      {result && !result.estimate && result.clean && result.combo > 1 && (
+        <Text variant="mono" color="ink2" style={styles.center}>
+          {copy.done.combo(result.combo, result.multiplier)}
+        </Text>
+      )}
+      {result?.dayComplete && (
+        <Text color="ink2" style={styles.center}>
+          {copy.done.day}
+        </Text>
+      )}
+      {result?.estimate && (
+        <Text variant="small" color="ink3" style={styles.center}>
+          {copy.done.estimate}
+        </Text>
+      )}
+      <Text variant="small" color="ink3" style={styles.center}>
+        {copy.done.tick}
+      </Text>
+      <Button
+        label={copy.done.cta}
+        onPress={() => {
+          sessionActions.dismissResult();
+          router.replace('/');
+        }}
+      />
+    </View>
+  );
+}
+
+// ── the session ────────────────────────────────────────────────────────────────────────────────
+
+const pickLine = (list: readonly string[], observed: number) => list[Math.floor(observed / 300_000) % list.length] ?? list[0] ?? '';
+
+function LiveSession() {
   const { theme } = useTheme();
   const m = useMotion();
+  const { user } = useAuth();
+  const uid = user?.id ?? null;
   const snitchOn = useSnitchEnabled();
-  const roundTotal = demoSeconds ?? P.roundMinutes * 60;
-  const [mountedAt] = useState(() => Date.now());
-  const [round, setRound] = useState<number>(P.round);
-  const [endsAt, setEndsAt] = useState(() => Date.now() + (demoSeconds ?? P.startRemainingSeconds) * 1000);
-  const [pausedLeft, setPausedLeft] = useState<number | null>(null);
-  const [done, setDone] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const [pulse, setPulse] = useState(0);
-  const [bossDone, setBossDone] = useState(false);
-  const [snitchLine, setSnitchLine] = useState<string>(P.snitchLines[0]);
+  const { session: s, clock, now } = useSessionView();
+  const block = useStore(useSessionStore, (st) => st.block);
+  const local = useStore(useSessionStore, (st) => st.local);
+  const pulse = useStore(useSessionStore, (st) => st.pulse);
+  const result = useStore(useSessionStore, (st) => st.result);
+  const { waiting } = useSync();
+  const today = useDay(uid, null);
   const [sheet, setSheet] = useState<'trip' | 'park' | null>(null);
-  const [parked, setParked] = useState('');
-  const ended = useRef(0);
   const glowLevel = useSharedValue(glow.rest / glow.peak);
 
-  // Re-render a few times a second; the time itself always comes from endsAt and the wall clock.
+  // A round ending in front of the user: the glow brightens 20% → 32% and settles (the ring pulses).
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(id);
-  }, []);
-
-  const left = pausedLeft ?? Math.max(0, (endsAt - now) / 1000);
-
-  useEffect(() => {
-    if (done || pausedLeft != null || left > 0 || ended.current === round) return;
-    ended.current = round;
-    // Round ends: ring pulses once, the glow brightens 20% → 32% and settles, success haptic, chime.
-    haptic('roundEnd');
-    chime();
+    if (!pulse) return;
     glowLevel.set(
-      m.animate(glow.rest / glow.peak, ({ withSequence, withTiming }) =>
-        withSequence(withTiming(1, { duration: 260 }), withTiming(glow.rest / glow.peak, { duration: 1400 })),
-      ),
+      m.animate(glow.rest / glow.peak, ({ withSequence, withTiming }) => withSequence(withTiming(1, { duration: 260 }), withTiming(glow.rest / glow.peak, { duration: 1400 }))),
     );
-    const id = setTimeout(() => {
-      setPulse((p) => p + 1);
-      if (round >= P.rounds) {
-        setDone(true);
-        setSnitchLine(P.snitchLines[2]);
-      } else {
-        setSnitchLine(P.snitchLines[1]);
-        setRound(round + 1);
-        setEndsAt(Date.now() + roundTotal * 1000);
-      }
-    }, 0);
-    return () => clearTimeout(id);
-  }, [left, done, pausedLeft, round, roundTotal, m, glowLevel]);
-
+  }, [pulse, m, glowLevel]);
   const glowStyle = useAnimatedStyle(() => ({ opacity: glowLevel.get() }));
-  const paused = pausedLeft != null;
-  const togglePause = () => {
-    if (paused) {
-      setEndsAt(Date.now() + pausedLeft * 1000);
-      setPausedLeft(null);
-    } else {
-      setPausedLeft(left);
-    }
-  };
+
+  if (!s || !clock) {
+    return null;
+  }
+
+  const blocks = today.data?.kind === 'day' ? today.data.blocks : [];
+  const tasks: DayTask[] = tasksOf(blocks.filter((b) => b.id === s.blockId));
+  const open = tasks.filter((t) => !t.done).sort((a, b) => ['side', 'main', 'boss'].indexOf(b.priority) - ['side', 'main', 'boss'].indexOf(a.priority))[0];
+  const title = block?.title ?? '';
+  const tunnel = local.tunnel;
+  const onTrip = !!local.trip && local.trip.sessionId === s.id;
+  const observed = observedMs(s, now);
+  const hot = s.suspicion >= GUARD.hot;
+  const watching = snitchOn && !tunnel && (clock.phase === 'running' || clock.phase === 'paused' || clock.phase === 'break');
+  const voice = snitchOn ? copy.lines.snitch : copy.lines.nimbus;
+  const line =
+    clock.phase === 'paused' ? voice.paused : clock.phase === 'break' ? voice.break : onTrip ? voice.trip : pickLine(hot ? voice.hot : voice.watch, observed);
+
+  if (clock.phase === 'completed' || clock.phase === 'abandoned') {
+    return (
+      <SafeAreaView style={[styles.fill, { backgroundColor: theme.focusBg }]} edges={['top', 'bottom', 'left', 'right']}>
+        <View style={styles.column}>
+          <View style={styles.top}>
+            <View />
+            <Pressable accessibilityRole="button" accessibilityLabel={copy.close} onPress={close} style={[styles.close, { borderColor: theme.line2, backgroundColor: theme.focusCard }]}>
+              <X size={20} color={theme.ink} />
+            </Pressable>
+          </View>
+          {clock.phase === 'completed' || result ? <Result title={title} /> : <Text color="ink2">{copy.idle.line}</Text>}
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const isBreak = clock.phase === 'break';
+  const paused = clock.phase === 'paused';
 
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: theme.focusBg }]} edges={['top', 'bottom', 'left', 'right']}>
-      {snitchOn && <RecStrip observed={P.observedSeconds + (now - mountedAt) / 1000} share={P.tabShare} />}
-      <View style={styles.column}>
+      {watching && <RecStrip observed={observed} suspicion={s.suspicion} />}
+      <ScrollView contentContainerStyle={styles.column}>
         <View style={styles.top}>
-          <Pips round={round} of={P.rounds} done={done} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={copy.close}
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-            style={[styles.close, { borderColor: theme.line2, backgroundColor: theme.focusCard }]}
-          >
-            <X size={20} color={theme.ink} />
-          </Pressable>
+          <Pips round={clock.round} of={clock.rounds} done={clock.roundsDone} />
+          <View style={styles.topRight}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: tunnel }}
+              accessibilityLabel={tunnel ? copy.tunnelOff : copy.tunnelOn}
+              accessibilityHint={copy.tunnelHint}
+              onPress={sessionActions.toggleTunnel}
+              style={[styles.tunnel, { borderColor: theme.line2, backgroundColor: tunnel ? theme.sky : theme.focusCard }]}
+            >
+              <Text variant="label" fg={tunnel ? theme.onSky : theme.ink}>
+                {tunnel ? copy.tunnelOff : copy.tunnelOn}
+              </Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={copy.close} onPress={close} style={[styles.close, { borderColor: theme.line2, backgroundColor: theme.focusCard }]}>
+              <X size={20} color={theme.ink} />
+            </Pressable>
+          </View>
+        </View>
+
+        <View style={styles.titles}>
+          <Text variant="h1" style={styles.center} accessibilityRole="header">
+            {title}
+          </Text>
+          {block?.intent ? (
+            <Text variant="small" color="ink2" style={styles.center}>
+              <Text variant="small" fg={theme.amber} style={styles.bold}>
+                {copy.mission}
+              </Text>{' '}
+              {block.intent}
+            </Text>
+          ) : null}
         </View>
 
         {/* The hero: the ring, on its glow. */}
@@ -201,92 +398,138 @@ function SessionBody({ demoSeconds }: { demoSeconds: number | null }) {
             <SessionGlow size={GLOW} intensity={glow.peak} />
           </Animated.View>
           <Ring
-            value={done ? 1 : left / roundTotal}
+            value={1 - clock.progress}
             size={RING}
             stroke={14}
-            color={done ? theme.good : paused ? theme.ink3 : 'live'}
+            color={isBreak ? theme.good : paused ? theme.ink3 : 'live'}
             track={theme.focusCard}
-            knob={done ? undefined : theme.ink}
+            knob={theme.ink}
             pulse={pulse}
-            label={done ? copy.doneTitle : `${clock(left)} ${copy.leftInRound}`}
+            label={`${formatClock(clock.remainingMs)} ${isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}`}
           >
             <Text style={styles.timer} fg={theme.ink} accessibilityElementsHidden importantForAccessibility="no">
-              {done ? clock(0) : clock(left)}
+              {formatClock(clock.remainingMs)}
             </Text>
             <Text variant="label" color="ink3">
-              {done ? copy.doneTitle : paused ? copy.paused : copy.leftInRound}
+              {isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}
             </Text>
           </Ring>
         </View>
 
-        <View style={styles.titles}>
-          <Text variant="h1" style={styles.center} accessibilityRole="header">
-            {done ? copy.doneTitle : P.block}
+        {waiting && (
+          <Text variant="small" color="ink3" style={styles.center}>
+            {copy.offlineNote}
           </Text>
-          <Text variant="small" color="ink2" style={styles.center}>
-            {done ? (
-              copy.doneBody(P.rounds)
-            ) : (
-              <>
-                <Text variant="small" fg={theme.amber} style={styles.bold}>
-                  {copy.mission}
-                </Text>{' '}
-                {P.mission}
-              </>
-            )}
+        )}
+        {local.sprint && now < local.sprint.endsAt && (
+          <Banner tone="mint">
+            <Text variant="mono">{formatClock(local.sprint.endsAt - now)}</Text>
+            <Text variant="small" style={styles.grow}>
+              {copy.sprint(local.sprint.step)}
+            </Text>
+          </Banner>
+        )}
+        {local.urge && (
+          <Banner tone="butter">
+            <Text variant="mono">{formatClock(local.urge.endsAt - now)}</Text>
+            <View style={styles.grow}>
+              <Text variant="small">{copy.urge.holding}</Text>
+              <View style={styles.row}>
+                <Button label={copy.urge.passed} size="md" block={false} variant="secondary" onPress={sessionActions.urgePassed} />
+                <Button label={copy.urge.cancel} size="md" block={false} variant="quiet" onPress={sessionActions.cancelUrge} />
+              </View>
+            </View>
+          </Banner>
+        )}
+        {onTrip && !tunnel && (
+          <Banner tone="sky">
+            <Text variant="small" style={styles.grow}>
+              {copy.trip.active(local.trip!.source)}
+            </Text>
+            <Button label={copy.trip.end} size="md" block={false} variant="quiet" onPress={sessionActions.endTrip} />
+          </Banner>
+        )}
+
+        {isBreak ? (
+          <View style={styles.section}>
+            <Text style={styles.center}>{copy.breakBody}</Text>
+            <Text variant="small" color="ink3" style={styles.center}>
+              {copy.breakNext(clock.round)}
+            </Text>
+            <Button label={copy.skipBreak(clock.round)} variant="live" icon={Play} onPress={sessionActions.resume} />
+          </View>
+        ) : (
+          <>
+            <View style={styles.controls}>
+              <Button label={paused ? copy.resume : copy.pause} icon={paused ? Play : Pause} variant="live" onPress={paused ? sessionActions.resume : sessionActions.pause} style={styles.grow} />
+              {!tunnel && <Button label={copy.distracted} variant="secondary" block={false} onPress={sessionActions.openSnapOut} />}
+            </View>
+            <View style={styles.controls}>
+              <RoundButton label={copy.park} icon={CircleParking} onPress={() => setSheet('park')} />
+              {!tunnel && <RoundButton label={copy.studyTrip} icon={BookOpen} active={onTrip} onPress={() => setSheet('trip')} />}
+            </View>
+          </>
+        )}
+
+        <View style={styles.section}>
+          <Text variant="label" color="ink3">
+            {copy.tasks}
           </Text>
+          {tasks.length === 0 ? (
+            <Text variant="small" color="ink3">
+              {copy.noTasks}
+            </Text>
+          ) : (
+            (tunnel ? tasks.filter((t) => !t.done) : tasks).map((t) => (
+              <View key={t.id} style={styles.taskRow}>
+                {open?.id === t.id && <Pill label={t.priority === 'boss' ? copy.bossUp : copy.next} tint="blush" />}
+                <TaskCard title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => dayActions.toggle(t)} />
+              </View>
+            ))
+          )}
         </View>
 
-        {!done && <TaskCard title={P.boss.title} priority="boss" xp={P.boss.xp} done={bossDone} onToggle={() => setBossDone((d) => !d)} />}
+        {tunnel && <ParkingLot uid={uid} />}
 
-        {done ? (
-          <Button label={copy.doneCta} onPress={() => router.replace('/')} />
-        ) : (
-          <View style={styles.controls}>
-            <Button label={paused ? copy.resume : copy.pause} icon={paused ? Play : Pause} variant="live" onPress={togglePause} style={styles.grow} />
-            <RoundButton label={copy.studyTrip} icon={BookOpen} onPress={() => setSheet('trip')} />
-            <RoundButton label={copy.park} icon={CircleParking} onPress={() => setSheet('park')} />
+        {!tunnel && (
+          <View style={styles.section}>
+            {snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>}
           </View>
         )}
 
-        <View style={styles.grow} />
-        {snitchOn && <SnitchTile line={snitchLine} />}
-      </View>
+        <View style={styles.section}>
+          <Button label={copy.finish} variant="secondary" onPress={sessionActions.finishBlock} />
+          <Button
+            label={copy.stop}
+            variant="quiet"
+            onPress={() => {
+              sessionActions.stop();
+              close();
+            }}
+          />
+        </View>
+      </ScrollView>
+      {watching && <Vignette suspicion={s.suspicion} />}
 
-      <Sheet visible={sheet === 'trip'} title={copy.studyTrip} onClose={() => setSheet(null)}>
-        <Text color="ink2">{copy.studyTripBody}</Text>
-        <Button label={copy.studyTripCta} onPress={() => setSheet(null)} />
-      </Sheet>
-      <Sheet visible={sheet === 'park'} title={copy.park} onClose={() => setSheet(null)}>
-        <TextField label={copy.parkLabel} value={parked} onChangeText={setParked} placeholder={copy.parkPlaceholder} />
-        <Button
-          label={copy.parkCta}
-          disabled={!parked.trim()}
-          onPress={() => {
-            setParked('');
-            setSheet(null);
-          }}
-        />
-      </Sheet>
+      <TripSheet open={sheet === 'trip'} onClose={() => setSheet(null)} />
+      <ParkSheet open={sheet === 'park'} onClose={() => setSheet(null)} />
     </SafeAreaView>
   );
 }
 
-/**
- * The session (docs/design/Focus · polished). Always dark. Preview only until WP3: ?preview=1, and
- * ?roundSeconds=N for a short round (to see a round end without waiting 23 minutes).
- */
+/** The session: full-screen, always dark, no tab bar; it closes with × and keeps running. */
 export function SessionScreen() {
-  const { preview, roundSeconds, id } = useLocalSearchParams<{ preview?: string; roundSeconds?: string; id?: string }>();
-  const demo = Number(roundSeconds);
+  const { live, session: s } = useSessionView();
+  const result = useStore(useSessionStore, (st) => st.result);
+  const showing = live || !!result || s?.state === 'completed';
   useEffect(() => {
-    if (!preview && !id) router.replace('/focus');
-  }, [preview, id]);
-  if (!preview && !id) return null;
+    if (!showing) router.replace('/focus');
+  }, [showing]);
+  if (!showing) return null;
   return (
     <ThemeOverride dark>
       <StatusBar style="light" />
-      {id && !preview ? <SessionReady id={id} /> : <SessionBody demoSeconds={Number.isFinite(demo) && demo > 0 ? demo : null} />}
+      <LiveSession />
     </ThemeOverride>
   );
 }
@@ -294,14 +537,22 @@ export function SessionScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flex: 1 },
-  column: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.lg, gap: space.xl },
-  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: 34 },
+  row: { flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
+  column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.xxl, gap: space.xl },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: 34, borderBottomWidth: 1 },
   recDot: { width: 8, height: 8, borderRadius: 4 },
   recBar: { width: 40, height: 4, borderRadius: 2, overflow: 'hidden' },
   recFill: { height: 4 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.lg },
-  pipsRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pip: { width: 26, height: 5, borderRadius: 3 },
+  vf: { position: 'absolute', width: 26, height: 26, borderWidth: 3 },
+  tl: { top: 44, left: 10, borderRightWidth: 0, borderBottomWidth: 0 },
+  tr: { top: 44, right: 10, borderLeftWidth: 0, borderBottomWidth: 0 },
+  bl: { bottom: 10, left: 10, borderRightWidth: 0, borderTopWidth: 0 },
+  br: { bottom: 10, right: 10, borderLeftWidth: 0, borderTopWidth: 0 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.lg, gap: space.sm },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  tunnel: { minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
+  pipsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  pip: { width: 22, height: 5, borderRadius: 3 },
   pipText: { marginLeft: space.sm },
   close: { width: size.hit, height: size.hit, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   ringSlot: { alignSelf: 'center', width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
@@ -312,9 +563,15 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '600' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   round: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  section: { gap: space.md },
+  taskRow: { gap: space.xs },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.panel, padding: space.md, borderLeftWidth: 4 },
+  sourceRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  iconBtn: { width: size.hit, height: size.hit, alignItems: 'center', justifyContent: 'center' },
   snitchRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
   snitchBubble: { flex: 1, gap: space.xs, borderWidth: 1, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: space.lg, paddingVertical: space.md },
   snitchText: { textTransform: 'uppercase' },
   snitchTile: { width: 64, height: 64, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   snitchLed: { position: 'absolute', top: 7, right: 7, width: 8, height: 8, borderRadius: 4 },
+  resultCol: { flex: 1, justifyContent: 'center', gap: space.lg },
 });

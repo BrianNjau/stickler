@@ -14,18 +14,16 @@ import {
   keys,
   pendingXp,
   queryClient,
-  startSession,
   tasksOf,
   useDay,
-  useLiveSession,
   useStats,
   useSync,
   xpOf,
   type DayBlock,
   type DayTask,
 } from '@/lib/day';
-import { track } from '@/lib/events';
 import { addDays } from '@/lib/plans';
+import { sessionActions, useSessionView } from '@/lib/session';
 import { nowIn, timeToMinutes } from '@/lib/time';
 import { Button, LevelUp, skillColors, space, type Priority } from '@/ui';
 
@@ -118,7 +116,7 @@ function PreviewToday({ state, roundSeconds }: { state: TodayState; roundSeconds
       day={day}
       onToggle={toggle}
       // ?roundSeconds=N passes through, so a round can end on camera without a 23-minute wait.
-      onStart={() => router.push({ pathname: '/session', params: roundSeconds ? { preview: '1', roundSeconds } : { preview: '1' } })}
+      onStart={() => router.push('/focus')}
       captureBlock={todayPreview.next.title}
       onCapture={(c) => {
         if (c.kind === 'task') setTasks((ts) => [...ts, { id: `n${ts.length + 1}`, title: c.title, minutes: 15, priority: c.priority, done: false, skill: 2 }]);
@@ -170,10 +168,8 @@ function LiveToday() {
   const q = mode === 'today' ? todayQ : otherQ;
 
   const stats = useStats(uid);
-  const live = useLiveSession(uid);
+  const { live } = useSessionView();
   const sync = useSync();
-  const [starting, setStarting] = useState(false);
-  const [startFailed, setStartFailed] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
 
@@ -183,7 +179,6 @@ function LiveToday() {
       if (!uid) return;
       void queryClient.invalidateQueries({ queryKey: keys.days(uid) });
       void queryClient.invalidateQueries({ queryKey: keys.stats(uid) });
-      void queryClient.invalidateQueries({ queryKey: keys.live(uid) });
     }, [uid]),
   );
 
@@ -217,21 +212,12 @@ function LiveToday() {
   const allTasks = tasksOf(blocks);
   const find = (id: string) => allTasks.find((t) => t.id === id);
 
-  const start = async () => {
-    if (live.data) return router.push({ pathname: '/session', params: { id: live.data.id } });
-    if (!now || starting) return;
-    setStarting(true);
-    setStartFailed(false);
-    try {
-      const id = await startSession(now.id);
-      track('block_started', { block_id: now.id });
-      void queryClient.invalidateQueries({ queryKey: keys.live(uid!) });
-      router.push({ pathname: '/session', params: { id } });
-    } catch {
-      setStartFailed(true);
-    } finally {
-      setStarting(false);
-    }
+  // Start: the pre-flight inspection opens (SessionLayer); launching it starts the clock. Queued
+  // like every other write, so a block can be started with no signal at all.
+  const start = () => {
+    if (live) return router.push('/session');
+    if (!now) return;
+    sessionActions.requestStart({ id: now.id, title: now.title, intent: null, kind: now.kind, skill: null, start: now.start, end: now.end });
   };
 
   const nextVm = (b: DayBlock | null): NextVM | null => {
@@ -240,7 +226,7 @@ function LiveToday() {
     const per = (settings?.round_minutes ?? 25) + (settings?.break_minutes ?? 3);
     const rounds = Math.max(1, Math.ceil(length / per));
     const roundMinutes = Math.max(5, Math.floor((length - (rounds - 1) * (settings?.break_minutes ?? 3)) / rounds));
-    return { start: b.start, title: b.title, rounds, roundMinutes, live: !!live.data, busy: starting };
+    return { start: b.start, title: b.title, rounds, roundMinutes, live };
   };
 
   const backToToday = { label: copy.future('').action, onPress: () => setSelected(todayIso) };
@@ -262,9 +248,7 @@ function LiveToday() {
     ? copy.sync.rejected
     : sync.waiting
       ? copy.sync.waiting
-      : startFailed
-        ? copy.startFailed
-        : mode === 'past' && day.kind === 'day'
+      : mode === 'past' && day.kind === 'day'
           ? copy.readOnlyPast
           : mode === 'tomorrow' && day.kind === 'day'
             ? copy.tomorrowNote
@@ -300,7 +284,7 @@ function LiveToday() {
             }
           : undefined
       }
-      onStart={mode === 'today' && (now || live.data) ? start : undefined}
+      onStart={mode === 'today' && (now || live) ? start : undefined}
       captureBlock={target?.title ?? null}
       onCapture={
         editable

@@ -1,3 +1,4 @@
-// WP2.7: the polished session, on preview data. WP3 wires fn_start_session / fn_end_round.
+// WP3b: the live session, the Focus tab, and the questions a session asks (over any screen).
 export { FocusIdle } from './FocusIdle';
+export { SessionLayer } from './SessionLayer';
 export { SessionScreen } from './SessionScreen';

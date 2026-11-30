@@ -101,6 +101,9 @@ export async function updateCapacity(uid: string, minutes: number): Promise<Save
 }
 
 const get = () => state;
+
+/** The current account outside React (the session engine reads settings on each tick). */
+export const getAccount = (): Account | null => state.account;
 const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);

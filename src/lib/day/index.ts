@@ -1,5 +1,5 @@
 // WP3a: the live day — loading, the outbox-backed writes, and the pure ops both share.
-export { fetchDay, fetchLiveSession, fetchStats, fetchToday, startSession, type DayData, type PlayerStats } from './load';
+export { fetchDay, fetchStats, fetchToday, type DayData, type PlayerStats, type Tangent } from './load';
 export {
   canSplit,
   currentBlock,
@@ -17,10 +17,13 @@ export {
   pendingXp,
   queryClient,
   useDay,
-  useLiveSession,
   useOutboxUser,
   useStats,
+  useTangents,
   useSync,
   xpOf,
+  newId,
+  outbox,
+  type QueuedOp,
   type SyncState,
 } from './sync';

@@ -82,6 +82,10 @@ export const RPC = {
   streak:           'fn_streak',
   checkBadges:      'fn_check_badges',
   startPlan:        'fn_start_plan',
+  pauseSession:     'fn_pause_session',
+  stopSession:      'fn_stop_session',
+  urgeSurfed:       'fn_urge_surfed',
+  serverTime:       'fn_server_time',
   splitTask:        'fn_split_task',
   parkTangent:      'fn_park_tangent',
 } as const;

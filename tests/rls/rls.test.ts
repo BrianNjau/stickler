@@ -273,6 +273,105 @@ describe('RLS: users only ever touch their own rows', () => {
     await b.client.from('tangents').delete().eq('id', '00000000-0000-4000-8000-00000000b0b0');
   });
 
+  // ── WP3b: every parent foreign key belongs to you (migration 10) ──────────────────────────
+  // A row filed as A but hung off B's parent is the hole WP3a found in tasks/blocks. Each table
+  // below must refuse it, and the session RPCs must refuse B's session.
+
+  describe('parent rows must be your own', () => {
+    let bSession = '';
+    let bQuest = '';
+    let bTrack = '';
+    let bDay = '';
+    let bPlace = '';
+    let bLine = '';
+    let aDay = '';
+    let aSession = '';
+
+    before(async () => {
+      const s = await b.client.rpc('fn_start_session', { p_block: b.blockId });
+      assert.ifError(s.error);
+      bSession = s.data!.id;
+      const mine = await a.client.rpc('fn_start_session', { p_block: a.blockId });
+      assert.ifError(mine.error);
+      aSession = mine.data!.id;
+      const q = await b.client.from('quest_items').select('id').eq('user_id', b.id).limit(1).single();
+      const t = await b.client.from('tracks').select('id').eq('user_id', b.id).limit(1).single();
+      const d = await b.client.from('day_plans').select('id').eq('user_id', b.id).limit(1).single();
+      const ad = await a.client.from('day_plans').select('id').eq('user_id', a.id).limit(1).single();
+      const p = await b.client.from('places').insert({ user_id: b.id, label: 'Home', lat: 1, lng: 1 }).select('id').single();
+      const l = await b.client.from('character_lines').insert({ persona: 'nimbus', event: 'joke', body: 'B only', source: 'user', user_id: b.id }).select('id').single();
+      for (const r of [q, t, d, ad, p, l]) assert.ifError(r.error);
+      [bQuest, bTrack, bDay, aDay, bPlace, bLine] = [q.data!.id, t.data!.id, d.data!.id, ad.data!.id, p.data!.id, l.data!.id];
+    });
+
+    after(async () => {
+      await b.client.rpc('fn_stop_session', { p_session: bSession });
+      await a.client.rpc('fn_stop_session', { p_session: aSession });
+      await b.client.from('places').delete().eq('id', bPlace);
+      await b.client.from('character_lines').delete().eq('id', bLine);
+    });
+
+    const forged = (): [string, () => PromiseLike<{ error: unknown }>][] => [
+      ['plans → B’s goal', () => a.client.from('plans').insert({ user_id: a.id, goal_id: b.goalId, version: 9 })],
+      ['tracks → B’s plan', () => a.client.from('tracks').insert({ user_id: a.id, plan_id: b.planId, key: 'x', title: 'x' })],
+      ['stages → B’s track', () => a.client.from('stages').insert({ user_id: a.id, track_id: bTrack, title: 'x' })],
+      ['milestones → B’s plan', () => a.client.from('milestones').insert({ user_id: a.id, plan_id: b.planId, title: 'x' })],
+      ['quest_items → B’s plan', () => a.client.from('quest_items').insert({ user_id: a.id, plan_id: b.planId, title: 'x' })],
+      ['quest_coverage → B’s quest', () => a.client.from('quest_coverage').insert({ user_id: a.id, quest_item_id: bQuest })],
+      ['day_plans → B’s plan', () => a.client.from('day_plans').insert({ user_id: a.id, plan_id: b.planId, local_date: '2031-01-01', timezone: 'UTC' })],
+      ['tasks → B’s quest', () => a.client.from('tasks').insert({ user_id: a.id, block_id: a.blockId, title: 'x', quest_item_id: bQuest })],
+      ['tasks → B’s parent task', () => a.client.from('tasks').insert({ user_id: a.id, block_id: a.blockId, title: 'x', parent_task_id: b.taskId })],
+      ['focus_sessions → B’s block', () => a.client.from('focus_sessions').insert({ user_id: a.id, block_id: b.blockId })],
+      ['interruptions → B’s session', () => a.client.from('interruptions').insert({ user_id: a.id, session_id: bSession, kind: 'drift' })],
+      ['receipts → B’s session', () => a.client.from('receipts').insert({ user_id: a.id, session_id: bSession, body: 'x' })],
+      ['tangents → B’s task', () => a.client.from('tangents').insert({ user_id: a.id, body: 'x', promoted_task_id: b.taskId })],
+      ['line_history → B’s private line', () => a.client.from('line_history').insert({ user_id: a.id, line_id: bLine })],
+      ['commute_legs → B’s day', () => a.client.from('commute_legs').insert({ user_id: a.id, day_plan_id: bDay, depart_local: '08:00' })],
+      ['commute_legs → B’s place', () => a.client.from('commute_legs').insert({ user_id: a.id, day_plan_id: aDay, from_place_id: bPlace, depart_local: '08:00' })],
+    ];
+
+    test('A cannot hang a row off any of B’s parents, in any table', async () => {
+      for (const [what, attempt] of forged()) {
+        const r = await attempt();
+        assert.ok(r.error, `accepted: ${what}`);
+      }
+    });
+
+    test('A can still write rows under A’s own parents', async () => {
+      const i = await a.client.from('interruptions').insert({ user_id: a.id, session_id: aSession, kind: 'pause' }).select('id').single();
+      assert.ifError(i.error);
+      const t = await a.client.from('tangents').insert({ user_id: a.id, body: 'mine', promoted_task_id: a.taskId }).select('id').single();
+      assert.ifError(t.error);
+      await a.client.from('tangents').delete().eq('id', t.data!.id);
+    });
+
+    test('A cannot read B’s session, interruptions or receipts', async () => {
+      await b.client.rpc('fn_log_interruption', { p_session: bSession, p_kind: 'drift', p_away_ms: 1000 });
+      for (const table of ['focus_sessions', 'interruptions', 'receipts'] as const) {
+        const r = await a.client.from(table).select('user_id').eq('user_id', b.id);
+        assert.ifError(r.error);
+        assert.deepEqual(r.data, [], `A could read B's ${table}`);
+      }
+    });
+
+    test('the session RPCs refuse B’s session', async () => {
+      const calls = [
+        ['fn_end_round', a.client.rpc('fn_end_round', { p_session: bSession })],
+        ['fn_pause_session', a.client.rpc('fn_pause_session', { p_session: bSession })],
+        ['fn_resume_round', a.client.rpc('fn_resume_round', { p_session: bSession })],
+        ['fn_stop_session', a.client.rpc('fn_stop_session', { p_session: bSession })],
+        ['fn_log_interruption', a.client.rpc('fn_log_interruption', { p_session: bSession, p_kind: 'drift' })],
+        ['fn_log_receipt', a.client.rpc('fn_log_receipt', { p_session: bSession, p_body: 'learned a thing' })],
+        ['fn_start_session on B’s block', a.client.rpc('fn_start_session', { p_block: b.blockId })],
+        ['fn_complete_block on B’s block', a.client.rpc('fn_complete_block', { p_block: b.blockId })],
+      ] as const;
+      for (const [name, call] of calls) assert.ok((await call).error, `${name} accepted B’s session`);
+      const still = await b.client.from('focus_sessions').select('state, drift_count').eq('id', bSession).single();
+      assert.equal(still.data?.state, 'running', 'B’s session is untouched');
+      assert.equal(still.data?.drift_count, 1, 'only B’s own drift is on it');
+    });
+  });
+
   // ── WP2.5: the AI ledger and the plan drafter ──────────────────────────────────────────────
 
   test('nobody can write the AI ledger (it holds the weekly and daily caps), or read anyone else’s', async () => {
