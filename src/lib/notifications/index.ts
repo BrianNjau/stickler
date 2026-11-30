@@ -4,6 +4,7 @@
 // the block finished early). Honours notifications_on, and the Snitch never speaks in a
 // notification when snitch_intensity is 0. Web has no local scheduling: there it is a no-op.
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { kv } from '../kv';
@@ -24,7 +25,7 @@ function configure() {
   if (Platform.OS === 'android') {
     Notifications.setNotificationChannelAsync(CHANNEL, {
       name: copy.channel,
-      importance: Notifications.AndroidImportance.HIGH,
+      importance: AndroidImportance.HIGH,
       vibrationPattern: [0, 200, 120, 200],
     }).catch(() => {});
   }
