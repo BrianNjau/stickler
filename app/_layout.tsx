@@ -5,6 +5,7 @@ import { IBMPlexMono_600SemiBold } from '@expo-google-fonts/ibm-plex-mono/600Sem
 import { IBMPlexSans_400Regular } from '@expo-google-fonts/ibm-plex-sans/400Regular';
 import { IBMPlexSans_500Medium } from '@expo-google-fonts/ibm-plex-sans/500Medium';
 import { IBMPlexSans_600SemiBold } from '@expo-google-fonts/ibm-plex-sans/600SemiBold';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import {
   DarkTheme,
@@ -24,6 +25,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BrandSplash } from '@/features/onboarding';
 import { loadAccount, useAccount } from '@/lib/account';
 import { startAuth, takePendingRoute, useAuth } from '@/lib/auth';
+import { queryClient, useOutboxUser } from '@/lib/day';
 import { useIntroSeen } from '@/lib/firstRun';
 import { MascotPrefsProvider, palette, ThemeProvider, type, useReducedMotion } from '@/ui';
 
@@ -64,6 +66,8 @@ export default function RootLayout() {
   useEffect(() => {
     loadAccount(uid);
   }, [uid]);
+  // Writes queued while offline belong to the user who made them.
+  useOutboxUser(uid);
 
   // One-shot landing after sign-in, e.g. a new trial goes to goal intake rather than Today.
   useEffect(() => {
@@ -89,6 +93,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.fill}>
+      <QueryClientProvider client={queryClient}>
       <ThemeProvider fontsReady={loaded}>
         <MascotPrefsProvider value={mascotPrefs}>
           <NavThemeProvider value={navTheme(isDark)}>
@@ -109,6 +114,8 @@ export default function RootLayout() {
                 </Stack.Protected>
                 <Stack.Protected guard={status === 'ready'}>
                   <Stack.Screen name="(tabs)" />
+                  {/* The session is full-screen and always dark: no tab bar, no FAB. */}
+                  <Stack.Screen name="session" options={{ presentation: 'fullScreenModal', animation: reduced ? 'none' : 'fade' }} />
                 </Stack.Protected>
                 <Stack.Screen name="auth/callback" />
               </Stack>
@@ -117,6 +124,7 @@ export default function RootLayout() {
           </NavThemeProvider>
         </MascotPrefsProvider>
       </ThemeProvider>
+      </QueryClientProvider>
     </GestureHandlerRootView>
   );
 }

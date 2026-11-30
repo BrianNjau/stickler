@@ -1,6 +1,8 @@
 // RLS smoke test: two real users against a real Supabase. User A must never read, change or create
 // user B's profiles, user_settings or goals rows — nor B's plan: plans, tracks, stages, milestones
-// and quest_items (each user's plan is made by fn_apply_template, as the app does).
+// and quest_items (each user's plan is made by fn_apply_template, as the app does) — nor B's day:
+// day_plans, blocks and tasks (laid out by fn_start_plan, as "Start this plan" does), including
+// through the RPCs that act on them.
 //
 // It fails if a policy is removed, in either direction:
 //  - RLS disabled on a table → A can see B's rows → the "cannot read" tests fail.
@@ -33,6 +35,8 @@ interface Actor {
   id: string;
   goalId: string;
   planId: string;
+  blockId: string;
+  taskId: string;
 }
 
 const PLAN_TABLES = ['plans', 'tracks', 'stages', 'milestones', 'quest_items'] as const;
@@ -52,7 +56,11 @@ async function signUp(name: string): Promise<Actor> {
   assert.ifError(goal.error);
   const plan = await client.rpc('fn_apply_template', { p_goal: goal.data.id, p_template: 'exam_prep' });
   assert.ifError(plan.error);
-  return { name, client, id, goalId: goal.data.id, planId: plan.data!.id };
+  const started = await client.rpc('fn_start_plan', { p_plan: plan.data!.id });
+  assert.ifError(started.error);
+  const task = await client.from('tasks').select('id, block_id').eq('user_id', id).limit(1).single();
+  assert.ifError(task.error);
+  return { name, client, id, goalId: goal.data.id, planId: plan.data!.id, blockId: task.data.block_id, taskId: task.data.id };
 }
 
 describe('RLS: users only ever touch their own rows', () => {
@@ -184,6 +192,85 @@ describe('RLS: users only ever touch their own rows', () => {
     assert.ok(tpl.error, 'fn_apply_template must refuse a goal that is not yours');
     const plans = await b.client.from('plans').select('id').eq('goal_id', b.goalId);
     assert.equal(plans.data?.length, 1, 'no plan was created on B’s goal');
+  });
+
+  // ── WP3a: the day — day_plans, blocks, tasks ───────────────────────────────────────────────
+
+  const DAY_TABLES = ['day_plans', 'blocks', 'tasks'] as const;
+
+  test('each user can read their own day, blocks and tasks', async () => {
+    for (const me of [a, b]) {
+      for (const table of DAY_TABLES) {
+        const r = await me.client.from(table).select('user_id').eq('user_id', me.id);
+        assert.ifError(r.error);
+        assert.ok((r.data?.length ?? 0) > 0, `${me.name} should see own ${table}`);
+      }
+    }
+  });
+
+  for (const table of DAY_TABLES) {
+    test(`A cannot read B's ${table}`, async () => {
+      const r = await a.client.from(table).select('user_id').eq('user_id', b.id);
+      assert.ifError(r.error);
+      assert.deepEqual(r.data, [], `A could read B's ${table}`);
+      const all = await a.client.from(table).select('user_id');
+      assert.ok(all.data?.every((row) => row.user_id === a.id), `an unfiltered ${table} read returns only A`);
+    });
+  }
+
+  test("A cannot change, tick or delete B's tasks and blocks", async () => {
+    const before = await b.client.from('tasks').select('title, priority, completed_at').eq('id', b.taskId).single();
+    assert.ifError(before.error);
+
+    const upd = await a.client.from('tasks').update({ title: 'pwned', priority: 'boss' }).eq('id', b.taskId).select();
+    const blk = await a.client.from('blocks').update({ title: 'pwned' }).eq('id', b.blockId).select();
+    const delT = await a.client.from('tasks').delete().eq('id', b.taskId).select();
+    const delB = await a.client.from('blocks').delete().eq('id', b.blockId).select();
+    for (const [what, r] of [['task update', upd], ['block update', blk], ['task delete', delT], ['block delete', delB]] as const) {
+      assert.deepEqual(r.data ?? [], [], `A's ${what} reached B`);
+    }
+
+    const tick = await a.client.rpc('fn_complete_task', { p_task: b.taskId });
+    assert.ok(tick.error, 'fn_complete_task must refuse a task that is not yours');
+    const split = await a.client.rpc('fn_split_task', {
+      p_task: b.taskId,
+      p_parts: [
+        { id: '00000000-0000-4000-8000-00000000a001', title: 'x', minutes: 5, priority: 'side' },
+        { id: b.taskId, title: 'x', minutes: 5, priority: 'side' },
+        { id: '00000000-0000-4000-8000-00000000a003', title: 'x', minutes: 5, priority: 'side' },
+      ],
+    });
+    assert.ok(split.error, 'fn_split_task must refuse a task that is not yours');
+
+    const after = await b.client.from('tasks').select('title, priority, completed_at').eq('id', b.taskId).single();
+    assert.deepEqual(after.data, before.data, 'B’s task is untouched');
+    const blockStill = await b.client.from('blocks').select('id').eq('id', b.blockId);
+    assert.equal(blockStill.data?.length, 1, 'B’s block survived');
+  });
+
+  test("A cannot file a task under B's block, or a block under B's day (even as A)", async () => {
+    const task = await a.client.from('tasks').insert({ user_id: a.id, block_id: b.blockId, title: 'smuggled' }).select();
+    assert.ok(task.error, 'a task in someone else’s block must be rejected');
+    const day = await b.client.from('blocks').select('day_plan_id').eq('id', b.blockId).single();
+    const block = await a.client
+      .from('blocks')
+      .insert({ user_id: a.id, day_plan_id: day.data!.day_plan_id, title: 'smuggled', start_local: '06:00', end_local: '06:30' })
+      .select();
+    assert.ok(block.error, 'a block in someone else’s day must be rejected');
+    const moved = await a.client.from('tasks').update({ block_id: b.blockId }).eq('id', a.taskId).select();
+    assert.ok(moved.error || (moved.data ?? []).length === 0, 'moving your own task into someone else’s block must be rejected');
+  });
+
+  test("A cannot start B's plan or park a thought under B's tangent id", async () => {
+    const start = await a.client.rpc('fn_start_plan', { p_plan: b.planId });
+    assert.ok(start.error, 'fn_start_plan must refuse a plan that is not yours');
+    const mine = await b.client.rpc('fn_park_tangent', { p_body: 'B’s thought', p_id: '00000000-0000-4000-8000-00000000b0b0' });
+    assert.ifError(mine.error);
+    const theirs = await a.client.rpc('fn_park_tangent', { p_body: 'A’s thought', p_id: '00000000-0000-4000-8000-00000000b0b0' });
+    assert.ok(theirs.error, 'parking under another user’s tangent id must fail (and pay nothing)');
+    const t = await b.client.from('tangents').select('body').eq('id', '00000000-0000-4000-8000-00000000b0b0').single();
+    assert.equal(t.data?.body, 'B’s thought');
+    await b.client.from('tangents').delete().eq('id', '00000000-0000-4000-8000-00000000b0b0');
   });
 
   // ── WP2.5: the AI ledger and the plan drafter ──────────────────────────────────────────────
