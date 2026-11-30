@@ -86,6 +86,9 @@ export const RPC = {
   stopSession:      'fn_stop_session',
   urgeSurfed:       'fn_urge_surfed',
   serverTime:       'fn_server_time',
+  player:           'fn_player',
+  pendingCelebrations: 'fn_pending_celebrations',
+  ackCelebrations:  'fn_ack_celebrations',
   splitTask:        'fn_split_task',
   parkTangent:      'fn_park_tangent',
 } as const;

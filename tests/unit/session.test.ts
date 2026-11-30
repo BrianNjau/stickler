@@ -3,7 +3,6 @@ import { test } from 'node:test';
 
 import {
   applySessionOps,
-  pendingSessionXp,
   type SessionOp,
   formatClock,
   observedMs,
@@ -138,7 +137,6 @@ test('a round completed offline shows as done before the server has heard, and p
   assert.equal(offline.state, 'running');
   assert.equal(offline.roundIndex, 2);
   assert.equal(offline.roundEndsAt, new Date(at(49)).toISOString());
-  assert.equal(pendingSessionXp(ops), 10 + 15);
   // Reconnected: the server's copy (after the same calls) plus nothing pending is the same session.
   const server = stepResume(stepEndRound(session(), at(23), BREAK, 1), at(26));
   assert.deepEqual(applySessionOps(server, [], BREAK), { ...offline, suspicion: server.suspicion });

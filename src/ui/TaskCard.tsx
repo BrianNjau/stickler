@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -47,17 +47,21 @@ function Swipeable({ onDelete, children }: { onDelete?: () => void; children: Re
     x.set(m.timing(-480, motion.press));
     onDelete?.();
   };
-  const pan = Gesture.Pan()
-    .enabled(!!onDelete)
-    .activeOffsetX([-16, 16])
-    .failOffsetY([-10, 10])
-    .onUpdate((e) => {
+  const pan = usePanGesture({
+    enabled: !!onDelete,
+    // Horizontal only: a vertical drag is the list scrolling, not a swipe.
+    activeOffsetX: [-16, 16],
+    failOffsetY: [-10, 10],
+    onUpdate: (e) => {
+      'worklet';
       x.set(Math.min(0, e.translationX));
-    })
-    .onEnd((e) => {
+    },
+    onDeactivate: (e) => {
+      'worklet';
       if (e.translationX < -SWIPE_DELETE || e.velocityX < -SWIPE_VELOCITY) scheduleOnRN(remove);
       else scheduleOnRN(snapBack);
-    });
+    },
+  });
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const reveal = useAnimatedStyle(() => ({ opacity: Math.min(1, -x.get() / SWIPE_DELETE) }));
   if (!onDelete) return <>{children}</>;

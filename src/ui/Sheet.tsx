@@ -1,7 +1,7 @@
 import { X } from './icons';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -22,8 +22,9 @@ const DISMISS_DISTANCE = 120;
 const DISMISS_VELOCITY = 900;
 
 /**
- * Bottom sheet. Nothing traps the user: it closes by swipe-down, by the × button, by tapping
- * the backdrop, and by the system back gesture / Escape.
+ * Bottom sheet. Nothing traps the user: it closes by swipe-down (on the handle and title), by the ×
+ * button, by tapping the backdrop, and by the system back gesture / Escape. It rides up with the
+ * keyboard, and its content scrolls, so a field being typed into is never hidden.
  */
 export function Sheet({ visible, title, onClose, children }: SheetProps) {
   const { theme } = useTheme();
@@ -61,18 +62,19 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
 
   // Animation builders live behind the motion gate on the JS side, so the snap-back hops there.
   const snapBack = () => y.set(m.timing(0, motion.state));
-  const pan = Gesture.Pan()
-    .activeOffsetY(8)
-    .onUpdate((e) => {
+  const close = () => onClose();
+  const pan = usePanGesture({
+    activeOffsetY: 8,
+    onUpdate: (e) => {
+      'worklet';
       y.set(Math.max(0, e.translationY));
-    })
-    .onEnd((e) => {
-      if (e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) {
-        scheduleOnRN(onClose);
-      } else {
-        scheduleOnRN(snapBack);
-      }
-    });
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY) scheduleOnRN(close);
+      else scheduleOnRN(snapBack);
+    },
+  });
 
   const sheetStyle = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
   const backdropStyle = useAnimatedStyle(() => ({ opacity: dim.get() * 0.55 }));
@@ -91,36 +93,48 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
           />
         </Animated.View>
 
-        <View style={styles.dock} pointerEvents="box-none">
-          <GestureDetector gesture={pan}>
-            <Animated.View
-              accessibilityViewIsModal
-              style={[
-                styles.sheet,
-                elevation.raised,
-                { backgroundColor: theme.surface, paddingBottom: space.xl + insets.bottom },
-                sheetStyle,
-              ]}
-            >
-              <View style={[styles.handle, { backgroundColor: theme.line2 }]} />
-              <View style={styles.header}>
-                <Text variant="h2" accessibilityRole="header" style={styles.title}>
-                  {title}
-                </Text>
-                <Pressable
-                  onPress={onClose}
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                  hitSlop={8}
-                  style={[styles.close, { backgroundColor: theme.surface2 }]}
-                >
-                  <X size={18} color={theme.ink} strokeWidth={2.4} />
-                </Pressable>
+        <KeyboardAvoidingView behavior="padding" style={styles.dock} pointerEvents="box-none">
+          <Animated.View
+            accessibilityViewIsModal
+            style={[
+              styles.sheet,
+              elevation.raised,
+              // Never taller than the screen below the status bar; the content scrolls inside.
+              { backgroundColor: theme.surface, maxHeight: height - insets.top - space.lg },
+              sheetStyle,
+            ]}
+          >
+            <GestureDetector gesture={pan}>
+              <View style={styles.grip}>
+                <View style={[styles.handle, { backgroundColor: theme.line2 }]} />
+                <View style={styles.header}>
+                  <Text variant="h2" accessibilityRole="header" style={styles.title}>
+                    {title}
+                  </Text>
+                  <Pressable
+                    onPress={onClose}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                    hitSlop={8}
+                    style={[styles.close, { backgroundColor: theme.surface2 }]}
+                  >
+                    <X size={18} color={theme.ink} strokeWidth={2.4} />
+                  </Pressable>
+                </View>
               </View>
+            </GestureDetector>
+            <ScrollView
+              style={styles.scroll}
+              contentContainerStyle={[styles.body, { paddingBottom: space.xl + insets.bottom }]}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              automaticallyAdjustKeyboardInsets
+              showsVerticalScrollIndicator={false}
+            >
               {children}
-            </Animated.View>
-          </GestureDetector>
-        </View>
+            </ScrollView>
+          </Animated.View>
+        </KeyboardAvoidingView>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -128,16 +142,17 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
+  dock: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', alignItems: 'center' },
   sheet: {
     width: '100%',
     maxWidth: 640,
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
-    paddingHorizontal: size.gutter,
-    paddingTop: space.sm,
-    gap: space.lg,
+    overflow: 'hidden',
   },
+  grip: { paddingHorizontal: size.gutter, paddingTop: space.sm, paddingBottom: space.md, gap: space.lg },
+  scroll: { flexGrow: 0 },
+  body: { paddingHorizontal: size.gutter, gap: space.lg },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: radius.pill },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   title: { flex: 1 },

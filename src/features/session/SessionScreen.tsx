@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from 'zustand';
 
 import { useAuth } from '@/lib/auth';
@@ -37,6 +37,8 @@ import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
 import { sessionCopy as copy } from './copy';
 
 const RING = 268;
+const REC_HEIGHT = 34;
+const VF_GAP = 8;
 const GLOW = 380;
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -70,14 +72,18 @@ function RecStrip({ observed, suspicion }: { observed: number; suspicion: number
  * The prototype's vignette, without a gradient (one gradient, four places): viewfinder brackets in
  * the corners and a frame whose strength follows suspicion. Hot at 60%+.
  */
-function Vignette({ suspicion }: { suspicion: number }) {
+function Vignette({ suspicion, top }: { suspicion: number; top: number }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const hot = suspicion >= GUARD.hot;
   const strength = 0.15 + Math.min(1, suspicion / 100) * 0.55;
   const bracket = { borderColor: theme.snitch, opacity: hot ? 0.85 : 0.55 };
+  // Inside the safe area (clear of the notch, the island, the home indicator and the rounded
+  // corners), below the REC strip, with the frame rounded to sit inside the screen's own corners.
+  const box = { top: insets.top + top + VF_GAP, bottom: insets.bottom + VF_GAP, left: insets.left + VF_GAP, right: insets.right + VF_GAP };
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[StyleSheet.absoluteFill, { borderWidth: hot ? 6 : 3, borderColor: theme.snitch, opacity: suspicion > 0 ? strength : 0 }]} />
+    <View pointerEvents="none" style={[styles.vignette, box]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[StyleSheet.absoluteFill, styles.frame, { borderWidth: hot ? 4 : 2, borderColor: theme.snitch, opacity: suspicion > 0 ? strength : 0 }]} />
       <View style={[styles.vf, styles.tl, bracket]} />
       <View style={[styles.vf, styles.tr, bracket]} />
       <View style={[styles.vf, styles.bl, bracket]} />
@@ -98,15 +104,16 @@ function SnitchTile({ line, hot }: { line: string; hot: boolean }) {
           {line}
         </Text>
       </View>
-      <View style={[styles.snitchTile, { backgroundColor: theme.focusCard, borderColor: theme.line2 }, elevation.raised]}>
-        <Snitch mood={hot ? 'angry' : 'watch'} size={48} />
-        <View style={[styles.snitchLed, { backgroundColor: theme.snitch }]} />
+      {/* The Snitch is its own tile (housing, lens, LED): no second frame around it. */}
+      <View style={[styles.snitchTile, elevation.raised]}>
+        <Snitch mood={hot ? 'angry' : 'watch'} size={64} />
       </View>
     </View>
   );
 }
 
-function RoundButton({ label, icon: Icon, onPress, active }: { label: string; icon: typeof BookOpen; onPress: () => void; active?: boolean }) {
+/** A labelled secondary action under the main controls (the artboard: "Park a tangent", "Study trip ↗"). */
+function SideButton({ label, icon: Icon, onPress, active }: { label: string; icon: typeof BookOpen; onPress: () => void; active?: boolean }) {
   const { theme } = useTheme();
   return (
     <Pressable
@@ -114,9 +121,12 @@ function RoundButton({ label, icon: Icon, onPress, active }: { label: string; ic
       accessibilityLabel={label}
       accessibilityState={{ selected: !!active }}
       onPress={onPress}
-      style={[styles.round, { backgroundColor: active ? theme.sky : theme.focusCard, borderColor: theme.line2 }]}
+      style={[styles.side, { backgroundColor: active ? theme.sky : theme.focusCard, borderColor: theme.line2 }]}
     >
-      <Icon size={20} color={active ? theme.onSky : theme.ink} />
+      <Icon size={18} color={active ? theme.onSky : theme.ink2} />
+      <Text variant="small" fg={active ? theme.onSky : theme.ink2} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -465,8 +475,8 @@ function LiveSession() {
               {!tunnel && <Button label={copy.distracted} variant="secondary" block={false} onPress={sessionActions.openSnapOut} />}
             </View>
             <View style={styles.controls}>
-              <RoundButton label={copy.park} icon={CircleParking} onPress={() => setSheet('park')} />
-              {!tunnel && <RoundButton label={copy.studyTrip} icon={BookOpen} active={onTrip} onPress={() => setSheet('trip')} />}
+              <SideButton label={copy.park} icon={CircleParking} onPress={() => setSheet('park')} />
+              {!tunnel && <SideButton label={`${copy.studyTrip} ↗`} icon={BookOpen} active={onTrip} onPress={() => setSheet('trip')} />}
             </View>
           </>
         )}
@@ -509,7 +519,7 @@ function LiveSession() {
           />
         </View>
       </ScrollView>
-      {watching && <Vignette suspicion={s.suspicion} />}
+      {watching && <Vignette suspicion={s.suspicion} top={REC_HEIGHT} />}
 
       <TripSheet open={sheet === 'trip'} onClose={() => setSheet(null)} />
       <ParkSheet open={sheet === 'park'} onClose={() => setSheet(null)} />
@@ -539,15 +549,17 @@ const styles = StyleSheet.create({
   grow: { flex: 1 },
   row: { flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
   column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.xxl, gap: space.xl },
-  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: 34, borderBottomWidth: 1 },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: REC_HEIGHT, borderBottomWidth: 1 },
   recDot: { width: 8, height: 8, borderRadius: 4 },
   recBar: { width: 40, height: 4, borderRadius: 2, overflow: 'hidden' },
   recFill: { height: 4 },
-  vf: { position: 'absolute', width: 26, height: 26, borderWidth: 3 },
-  tl: { top: 44, left: 10, borderRightWidth: 0, borderBottomWidth: 0 },
-  tr: { top: 44, right: 10, borderLeftWidth: 0, borderBottomWidth: 0 },
-  bl: { bottom: 10, left: 10, borderRightWidth: 0, borderTopWidth: 0 },
-  br: { bottom: 10, right: 10, borderLeftWidth: 0, borderTopWidth: 0 },
+  vignette: { position: 'absolute' },
+  frame: { borderRadius: 28 },
+  vf: { position: 'absolute', width: 22, height: 22, borderWidth: 3 },
+  tl: { top: 0, left: 0, borderRightWidth: 0, borderBottomWidth: 0, borderTopLeftRadius: 10 },
+  tr: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0, borderTopRightRadius: 10 },
+  bl: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 10 },
+  br: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 10 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.lg, gap: space.sm },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tunnel: { minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
@@ -562,7 +574,7 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   bold: { fontWeight: '600' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  round: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  side: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: size.hit, borderRadius: radius.panel, borderWidth: 1, paddingHorizontal: space.md },
   section: { gap: space.md },
   taskRow: { gap: space.xs },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.panel, padding: space.md, borderLeftWidth: 4 },
@@ -571,7 +583,6 @@ const styles = StyleSheet.create({
   snitchRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
   snitchBubble: { flex: 1, gap: space.xs, borderWidth: 1, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: space.lg, paddingVertical: space.md },
   snitchText: { textTransform: 'uppercase' },
-  snitchTile: { width: 64, height: 64, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  snitchLed: { position: 'absolute', top: 7, right: 7, width: 8, height: 8, borderRadius: 4 },
+  snitchTile: { width: 64, height: 64, borderRadius: 18 },
   resultCol: { flex: 1, justifyContent: 'center', gap: space.lg },
 });

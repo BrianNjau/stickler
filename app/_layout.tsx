@@ -23,6 +23,7 @@ import { StyleSheet, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { BrandSplash } from '@/features/onboarding';
+import { CelebrationLayer } from '@/features/progress';
 import { SessionLayer } from '@/features/session';
 import { loadAccount, useAccount } from '@/lib/account';
 import { startAuth, takePendingRoute, useAuth } from '@/lib/auth';
@@ -130,6 +131,8 @@ export default function RootLayout() {
             )}
             {/* The session's questions (pre-flight, check-in, receipt, attention, snap-out), over any screen. */}
             {status === 'ready' && <SessionLayer />}
+            {/* Level-ups and trophies the server recorded, each shown once. */}
+            {status === 'ready' && <CelebrationLayer />}
             {!splashDone && <BrandSplash ready={status !== 'loading'} onDone={endSplash} />}
           </NavThemeProvider>
         </MascotPrefsProvider>

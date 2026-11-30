@@ -34,3 +34,6 @@ export { Rise } from './Rise';
 export { chime, setSoundsEnabled } from './sound';
 export { StatNumber, type StatNumberProps } from './StatNumber';
 export { TaskCard, type TaskCardProps } from './TaskCard';
+// WP4 + WP6: the payoff loop
+export { SkillsRadar, type RadarSkill, type SkillsRadarProps } from './SkillsRadar';
+export { TrophyMark, TrophyUnlock } from './TrophyUnlock';

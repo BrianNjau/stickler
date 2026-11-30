@@ -75,18 +75,6 @@ export async function fetchDay(uid: string, localDate: string, generate: boolean
   return data ? { kind: 'day', localDate, blocks: await blocksOf(data.id) } : { kind: 'none', localDate };
 }
 
-export interface PlayerStats {
-  xp: number;
-  streak: number;
-}
-
-/** XP (v_xp_totals) and the streak (fn_streak), read-only. The client never writes either. */
-export async function fetchStats(uid: string): Promise<PlayerStats> {
-  const supabase = requireSupabase();
-  const [xp, streak] = await Promise.all([supabase.from('v_xp_totals').select('xp').eq('user_id', uid).maybeSingle(), supabase.rpc(RPC.streak, {})]);
-  if (xp.error) throw xp.error;
-  return { xp: xp.data?.xp ?? 0, streak: typeof streak.data === 'number' ? streak.data : 0 };
-}
 
 export interface Tangent {
   id: string;

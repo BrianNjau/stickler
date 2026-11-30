@@ -22,7 +22,13 @@ export function Screen({ children, overlay, clearFab }: ScreenProps) {
   const { theme } = useTheme();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: theme.ground }]}>
-      <ScrollView contentContainerStyle={[styles.content, clearFab && styles.clearFab]}>
+      {/* The keyboard never covers a field: the scroll insets itself and taps go through. */}
+      <ScrollView
+        contentContainerStyle={[styles.content, clearFab && styles.clearFab]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+      >
         {Children.toArray(children).map((child, i) => (
           <Rise key={i} index={i}>
             {child}
