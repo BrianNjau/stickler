@@ -418,6 +418,35 @@ describe('RLS: users only ever touch their own rows', () => {
     assert.ok(ins.error, 'a reward owned by someone else must be rejected');
   });
 
+  // ── migration 12: the internal helpers are not an API ───────────────────────────────────────
+
+  test('no client can call the XP, token, badge or pace helpers directly', async () => {
+    const before = await a.client.rpc('fn_player');
+    assert.ifError(before.error);
+    const key = `forged:${randomUUID()}`;
+    // Untyped on purpose: these are not in the client's RPC surface, which is the point.
+    const call = (fn: string, args: Record<string, unknown>) => (a.client.rpc as unknown as (f: string, x: object) => Promise<{ error: unknown }>)(fn, args);
+    for (const [fn, args] of [
+      ['_award_xp', { p_user: a.id, p_amount: 5000, p_reason: 'park', p_skill: null, p_key: key }],
+      ['_award_xp', { p_user: b.id, p_amount: 5000, p_reason: 'park', p_skill: null, p_key: key }],
+      ['_award_tokens', { p_user: a.id, p_amount: 50, p_reason: 'forged', p_key: key }],
+      ['_ensure_stats', { p_user: b.id }],
+      ['fn_check_badges', { p_user: b.id }],
+      ['fn_learn_pace', { p_user: b.id }],
+      ['fn_autocomplete_stages', { p_user: b.id }],
+      ['fn_neglected_skill', { p_user: b.id, p_plan: b.goalId }],
+      ['_focus_minutes', { p_user: b.id }],
+      ['_max_combo', { p_user: b.id }],
+    ] as const) {
+      const r = await call(fn, args);
+      assert.ok(r.error, `${fn} must refuse a client (it answered for ${String(args.p_user === a.id ? 'A' : 'B')})`);
+    }
+    const after = await a.client.rpc('fn_player');
+    const p0 = before.data as { xp: number; tokens: number };
+    const p1 = after.data as { xp: number; tokens: number };
+    assert.deepEqual({ xp: p1.xp, tokens: p1.tokens }, { xp: p0.xp, tokens: p0.tokens }, 'A’s XP and tokens are unchanged');
+  });
+
   // ── WP2.5: the AI ledger and the plan drafter ──────────────────────────────────────────────
 
   test('nobody can write the AI ledger (it holds the weekly and daily caps), or read anyone else’s', async () => {
