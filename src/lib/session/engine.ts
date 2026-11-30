@@ -62,7 +62,8 @@ export function currentSession(): SessionSnapshot | null {
 }
 
 const enqueue = (o: SessionOp) => outbox.enqueue('rpc', o, { fn: o.op });
-let appState: AppStateStatus = AppState.currentState;
+// RN 0.88 types currentState loosely; anything unknown counts as not in the foreground.
+let appState: AppStateStatus = (AppState.currentState as AppStateStatus | null | undefined) ?? 'unknown';
 const foreground = () => appState === 'active';
 
 // ── the tick ──────────────────────────────────────────────────────────────────────────────────

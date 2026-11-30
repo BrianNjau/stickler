@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, TextInput, View, type TextInputInstance } from 'react-native';
 
 import { radius, space, Text, useTheme } from '@/ui';
 
@@ -20,7 +20,7 @@ interface CodeInputProps {
  */
 export function CodeInput({ value, onChange, onComplete, error, disabled }: CodeInputProps) {
   const { theme, tint } = useTheme();
-  const input = useRef<TextInput>(null);
+  const input = useRef<TextInputInstance>(null);
   const cells = Array.from({ length: CODE_LENGTH }, (_, i) => value[i] ?? '');
   const border = (i: number) =>
     error ? tint('blush').fg : i === Math.min(value.length, CODE_LENGTH - 1) ? theme.ink : theme.line2;
