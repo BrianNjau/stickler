@@ -16,6 +16,7 @@ import {
   radius,
   Screen,
   ScreenHeader,
+  size,
   Segmented,
   Sheet,
   Skeleton,
@@ -96,7 +97,7 @@ function EditableSettings({ account }: { account: Account }) {
   const humour = humourLevels[prefs.humourLevel] ?? humourLevels[2];
 
   return (
-    <>
+    <View style={styles.stack}>
       <Section title="Your day">
         <ProfileForm value={day} onChange={setDay} />
       </Section>
@@ -171,7 +172,7 @@ function EditableSettings({ account }: { account: Account }) {
         disabled={!dirty || !!problem}
         onPress={save}
       />
-    </>
+    </View>
   );
 }
 
@@ -262,6 +263,7 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
+  stack: { gap: size.cardGap },
   between: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 36 },
   grow: { flex: 1 },
   mascotRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },

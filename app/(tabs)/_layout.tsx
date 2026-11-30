@@ -28,6 +28,9 @@ const label = (title: string) =>
     );
   };
 
+/** A screen in the tab navigator with no tab-bar button. */
+const noButton = { tabBarButton: () => null, tabBarItemStyle: { display: 'none' as const } };
+
 // The nav is always visible: every feature is one tab from Today, and the hidden routes
 // below (settings, goal intake) render inside this navigator so the bar never disappears.
 export default function TabsLayout() {
@@ -56,11 +59,14 @@ export default function TabsLayout() {
       <Tabs.Screen name="focus" options={{ title: 'Focus', tabBarIcon: icon(Timer), tabBarLabel: label('Focus') }} />
       <Tabs.Screen name="rewards" options={{ title: 'Vault', tabBarIcon: icon(Gift), tabBarLabel: label('Vault') }} />
       <Tabs.Screen name="character" options={{ title: 'You', tabBarIcon: icon(CircleUser), tabBarLabel: label('You') }} />
-      <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
-      <Tabs.Screen name="intake" options={{ href: null, title: 'New goal' }} />
-      <Tabs.Screen name="kit" options={{ href: null, title: 'Kit' }} />
-      <Tabs.Screen name="add-email" options={{ href: null, title: 'Add an email' }} />
-      <Tabs.Screen name="confirm-email" options={{ href: null, title: 'Confirm your email' }} />
+      {/* Reachable screens with no button of their own. Not `href: null`: since SDK 58 that marks a
+          tab `hidden`, and expo-router redirects away from hidden tabs — Settings and goal intake
+          became unreachable. Hiding just the button keeps the route and the tab bar. */}
+      <Tabs.Screen name="settings" options={{ ...noButton, title: 'Settings' }} />
+      <Tabs.Screen name="intake" options={{ ...noButton, title: 'New goal' }} />
+      <Tabs.Screen name="kit" options={{ ...noButton, title: 'Kit' }} />
+      <Tabs.Screen name="add-email" options={{ ...noButton, title: 'Add an email' }} />
+      <Tabs.Screen name="confirm-email" options={{ ...noButton, title: 'Confirm your email' }} />
     </Tabs>
   );
 }
