@@ -178,6 +178,36 @@ export type Database = {
           },
         ]
       }
+      celebrations: {
+        Row: {
+          created_at: string
+          id: string
+          key: string
+          kind: string
+          payload: Json
+          seen_at: string | null
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          key: string
+          kind: string
+          payload?: Json
+          seen_at?: string | null
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          key?: string
+          kind?: string
+          payload?: Json
+          seen_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       character_lines: {
         Row: {
           approved: boolean
@@ -1414,6 +1444,8 @@ export type Database = {
       }
       _can_see_line: { Args: { p: string }; Returns: boolean }
       _ensure_stats: { Args: { p_user: string }; Returns: undefined }
+      _focus_minutes: { Args: { p_user: string }; Returns: number }
+      _max_combo: { Args: { p_user: string }; Returns: number }
       _owns_block: { Args: { p: string }; Returns: boolean }
       _owns_day: { Args: { p: string }; Returns: boolean }
       _owns_goal: { Args: { p: string }; Returns: boolean }
@@ -1423,6 +1455,8 @@ export type Database = {
       _owns_session: { Args: { p: string }; Returns: boolean }
       _owns_task: { Args: { p: string }; Returns: boolean }
       _owns_track: { Args: { p: string }; Returns: boolean }
+      _xp_for_level: { Args: { p_level: number }; Returns: number }
+      fn_ack_celebrations: { Args: { p_ids: string[] }; Returns: number }
       fn_apply_template: {
         Args: { p_goal: string; p_template: string }
         Returns: {
@@ -1533,7 +1567,7 @@ export type Database = {
         Args: { p_date?: string; p_plan: string; p_user: string }
         Returns: string
       }
-      fn_open_crate: { Args: never; Returns: Json }
+      fn_open_crate: { Args: { p_id: string }; Returns: Json }
       fn_pace: { Args: { p_date?: string }; Returns: Json }
       fn_park_tangent: {
         Args: { p_body: string; p_id?: string }
@@ -1569,6 +1603,8 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      fn_pending_celebrations: { Args: never; Returns: Json }
+      fn_player: { Args: never; Returns: Json }
       fn_resume_round: {
         Args: { p_at?: string; p_session: string }
         Returns: {

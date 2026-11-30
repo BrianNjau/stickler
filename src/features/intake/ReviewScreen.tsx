@@ -216,7 +216,7 @@ function ReviewBody({ draft, original, uid }: { draft: PlanDraft; original: Plan
   const blush = tint('blush');
 
   return (
-    <ScrollView style={{ backgroundColor: theme.ground }} keyboardShouldPersistTaps="handled"
+    <ScrollView style={{ backgroundColor: theme.ground }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive"
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.xl }]}>
       <View style={styles.head}>
         <Text variant="label" color="ink3">

@@ -1,8 +1,8 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { levelFromXp } from '@shared/types';
+import { levelFromXp, xpForLevel } from '@shared/types';
 
 import { useAccount } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
@@ -12,17 +12,16 @@ import {
   currentBlock,
   dayActions,
   keys,
-  pendingXp,
   queryClient,
   tasksOf,
   useDay,
-  useStats,
   useSync,
   xpOf,
   type DayBlock,
   type DayTask,
 } from '@/lib/day';
 import { addDays } from '@/lib/plans';
+import { levelProgress, usePlayer } from '@/lib/progress';
 import { sessionActions, useSessionView } from '@/lib/session';
 import { nowIn, timeToMinutes } from '@/lib/time';
 import { Button, LevelUp, skillColors, space, type Priority } from '@/ui';
@@ -109,6 +108,9 @@ function PreviewToday({ state, roundSeconds }: { state: TodayState; roundSeconds
       greeting={greetingFor(state === 'populated' ? todayPreview.name : null)}
       title={state === 'populated' ? todayPreview.title : null}
       xp={state === 'populated' ? xp : 0}
+      // Design preview only (fixture XP, never real data): the curve shared with fn_level.
+      level={state === 'populated' ? levelFromXp(xp) : 1}
+      levelProgress={state === 'populated' ? levelProgress({ xp, levelFloor: xpForLevel(levelFromXp(xp)), levelNext: xpForLevel(levelFromXp(xp) + 1) }) : 0}
       streak={state === 'populated' ? todayPreview.streak : 0}
       days={stripDays(today, todayPreview.restDays)}
       selected={selected}
@@ -167,18 +169,15 @@ function LiveToday() {
   const otherQ = useDay(mode === 'today' || mode === 'later' ? null : uid, date, { generate: mode === 'tomorrow' });
   const q = mode === 'today' ? todayQ : otherQ;
 
-  const stats = useStats(uid);
   const { live } = useSessionView();
   const sync = useSync();
   const [openTask, setOpenTask] = useState<string | null>(null);
-  const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
-
   // Back on Today: refresh the day (a plan started a moment ago, a tick from another device).
   useFocusEffect(
     useCallback(() => {
       if (!uid) return;
       void queryClient.invalidateQueries({ queryKey: keys.days(uid) });
-      void queryClient.invalidateQueries({ queryKey: keys.stats(uid) });
+      void queryClient.invalidateQueries({ queryKey: ['player'] });
     }, [uid]),
   );
 
@@ -190,21 +189,9 @@ function LiveToday() {
   }, [sync.rejected]);
 
   const blocks = q.data?.kind === 'day' ? q.data.blocks : [];
-  const serverToday = todayQ.data?.kind === 'day' ? todayQ.data.blocks : [];
-  // The header moves the moment a box is ticked, offline included; the server total takes over on sync.
-  const xp = (stats.data?.xp ?? 0) + pendingXp(serverToday, sync.pending);
-
-  // Level-up: crossing a level boundary while the screen is up gets the takeover.
-  const level = levelFromXp(xp);
-  const lastLevel = useRef<number | null>(null);
-  useEffect(() => {
-    if (!stats.data) return;
-    const prev = lastLevel.current;
-    lastLevel.current = level;
-    if (prev == null || level <= prev) return;
-    const id = setTimeout(() => setLevelUp({ from: prev, to: level }), 900);
-    return () => clearTimeout(id);
-  }, [level, stats.data]);
+  // XP, level and streak are the server's (fn_player). A tick floats its +XP at once; the header
+  // moves when the server has counted it. Level-ups arrive as celebrations (CelebrationLayer).
+  const player = usePlayer(uid).data;
 
   const nowMinutes = timeToMinutes((zone && nowIn(zone)) || `${new Date().getHours()}:${new Date().getMinutes()}`);
   const now = mode === 'today' ? currentBlock(blocks, nowMinutes) : null;
@@ -260,8 +247,10 @@ function LiveToday() {
     <TodayView
       greeting={greetingFor(account?.profile.display_name ?? null)}
       title={null}
-      xp={xp}
-      streak={stats.data?.streak ?? 0}
+      xp={player?.xp ?? 0}
+      level={player?.level ?? 1}
+      levelProgress={player ? levelProgress(player) : 0}
+      streak={player?.streak ?? 0}
       days={stripDays(todayIso, settings?.rest_days ?? [0])}
       selected={date}
       onSelect={setSelected}
@@ -304,7 +293,6 @@ function LiveToday() {
             onSplit={() => sheetTask && dayActions.split(sheetTask, copy.sheet.splitParts)}
             onDelete={() => sheetTask && dayActions.remove(sheetTask)}
           />
-          {levelUp && <LevelUp from={levelUp.from} to={levelUp.to} title={copy.levelUp} line={copy.levelUpLine(levelUp.to)} onClose={() => setLevelUp(null)} />}
         </>
       }
       footer={<DevTools current="live" />}

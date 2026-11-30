@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from 'zustand';
 
 import { useAuth } from '@/lib/auth';
@@ -15,7 +15,6 @@ import {
   elevation,
   glow,
   MascotBubble,
-  Pill,
   radius,
   Ring,
   SessionGlow,
@@ -36,8 +35,11 @@ import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
 
 import { sessionCopy as copy } from './copy';
 
+/** The ring's largest size (the artboard); it shrinks to fit shorter phones. */
 const RING = 268;
-const GLOW = 380;
+const RING_MIN = 144;
+const REC_HEIGHT = 34;
+const VF_GAP = 8;
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -70,14 +72,18 @@ function RecStrip({ observed, suspicion }: { observed: number; suspicion: number
  * The prototype's vignette, without a gradient (one gradient, four places): viewfinder brackets in
  * the corners and a frame whose strength follows suspicion. Hot at 60%+.
  */
-function Vignette({ suspicion }: { suspicion: number }) {
+function Vignette({ suspicion, top }: { suspicion: number; top: number }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const hot = suspicion >= GUARD.hot;
   const strength = 0.15 + Math.min(1, suspicion / 100) * 0.55;
   const bracket = { borderColor: theme.snitch, opacity: hot ? 0.85 : 0.55 };
+  // Inside the safe area (clear of the notch, the island, the home indicator and the rounded
+  // corners), below the REC strip, with the frame rounded to sit inside the screen's own corners.
+  const box = { top: insets.top + top + VF_GAP, bottom: insets.bottom + VF_GAP, left: insets.left + VF_GAP, right: insets.right + VF_GAP };
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[StyleSheet.absoluteFill, { borderWidth: hot ? 6 : 3, borderColor: theme.snitch, opacity: suspicion > 0 ? strength : 0 }]} />
+    <View pointerEvents="none" style={[styles.vignette, box]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[StyleSheet.absoluteFill, styles.frame, { borderWidth: hot ? 4 : 2, borderColor: theme.snitch, opacity: suspicion > 0 ? strength : 0 }]} />
       <View style={[styles.vf, styles.tl, bracket]} />
       <View style={[styles.vf, styles.tr, bracket]} />
       <View style={[styles.vf, styles.bl, bracket]} />
@@ -98,15 +104,16 @@ function SnitchTile({ line, hot }: { line: string; hot: boolean }) {
           {line}
         </Text>
       </View>
-      <View style={[styles.snitchTile, { backgroundColor: theme.focusCard, borderColor: theme.line2 }, elevation.raised]}>
-        <Snitch mood={hot ? 'angry' : 'watch'} size={48} />
-        <View style={[styles.snitchLed, { backgroundColor: theme.snitch }]} />
+      {/* The Snitch is its own tile (housing, lens, LED): no second frame around it. */}
+      <View style={[styles.snitchTile, elevation.raised]}>
+        <Snitch mood={hot ? 'angry' : 'watch'} size={64} />
       </View>
     </View>
   );
 }
 
-function RoundButton({ label, icon: Icon, onPress, active }: { label: string; icon: typeof BookOpen; onPress: () => void; active?: boolean }) {
+/** A labelled secondary action under the main controls (the artboard: "Park a tangent", "Study trip ↗"). */
+function SideButton({ label, icon: Icon, onPress, active }: { label: string; icon: typeof BookOpen; onPress: () => void; active?: boolean }) {
   const { theme } = useTheme();
   return (
     <Pressable
@@ -114,9 +121,12 @@ function RoundButton({ label, icon: Icon, onPress, active }: { label: string; ic
       accessibilityLabel={label}
       accessibilityState={{ selected: !!active }}
       onPress={onPress}
-      style={[styles.round, { backgroundColor: active ? theme.sky : theme.focusCard, borderColor: theme.line2 }]}
+      style={[styles.side, { backgroundColor: active ? theme.sky : theme.focusCard, borderColor: theme.line2 }]}
     >
-      <Icon size={20} color={active ? theme.onSky : theme.ink} />
+      <Icon size={18} color={active ? theme.onSky : theme.ink2} />
+      <Text variant="small" fg={active ? theme.onSky : theme.ink2} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -307,6 +317,15 @@ function LiveSession() {
   const today = useDay(uid, null);
   const [sheet, setSheet] = useState<'trip' | 'park' | null>(null);
   const glowLevel = useSharedValue(glow.rest / glow.peak);
+  const { width } = useWindowDimensions();
+  // The app root's insets, not a SafeAreaView: inside an iOS full-screen modal the native view can
+  // miss the notch and home bar on its first presentation, which ran the screen off the phone.
+  const insets = useSafeAreaInsets();
+  const safe = { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
+  // The ring's slot is a flex child that takes whatever height the rest of the screen leaves; its
+  // measured height sizes the ring. One layout pass, no feedback loop, so late-arriving content
+  // (today's tasks, the REC strip, the modal settling its frame) can't leave it stale.
+  const [slot, setSlot] = useState(0);
 
   // A round ending in front of the user: the glow brightens 20% → 32% and settles (the ring pulses).
   useEffect(() => {
@@ -336,7 +355,7 @@ function LiveSession() {
 
   if (clock.phase === 'completed' || clock.phase === 'abandoned') {
     return (
-      <SafeAreaView style={[styles.fill, { backgroundColor: theme.focusBg }]} edges={['top', 'bottom', 'left', 'right']}>
+      <View style={[styles.fill, safe, { backgroundColor: theme.focusBg }]}>
         <View style={styles.column}>
           <View style={styles.top}>
             <View />
@@ -346,17 +365,24 @@ function LiveSession() {
           </View>
           {clock.phase === 'completed' || result ? <Result title={title} /> : <Text color="ink2">{copy.idle.line}</Text>}
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
   const isBreak = clock.phase === 'break';
   const paused = clock.phase === 'paused';
+  // One screen, as drawn: the ring takes what the phone has left after everything else. Below
+  // RING_MIN the column scrolls instead of shrinking further (an iPhone SE).
+  const ring = Math.round(Math.max(RING_MIN, Math.min(RING, width - size.gutter * 2, slot || RING_MIN)));
+  const glowSize = Math.round(ring * 1.42);
+  const ringBox = { width: ring, height: ring };
+  const glowBox = { width: glowSize, height: glowSize, left: (ring - glowSize) / 2, top: (ring - glowSize) / 2 };
+  const timerSize = { fontSize: Math.round(ring * 0.224), lineHeight: Math.round(ring * 0.246) };
 
   return (
-    <SafeAreaView style={[styles.fill, { backgroundColor: theme.focusBg }]} edges={['top', 'bottom', 'left', 'right']}>
+    <View style={[styles.fill, safe, { backgroundColor: theme.focusBg }]}>
       {watching && <RecStrip observed={observed} suspicion={s.suspicion} />}
-      <ScrollView contentContainerStyle={styles.column}>
+      <ScrollView contentContainerStyle={styles.column} contentInsetAdjustmentBehavior="never" bounces={false} showsVerticalScrollIndicator={false}>
         <View style={styles.top}>
           <Pips round={clock.round} of={clock.rounds} done={clock.roundsDone} />
           <View style={styles.topRight}>
@@ -392,28 +418,33 @@ function LiveSession() {
           ) : null}
         </View>
 
-        {/* The hero: the ring, on its glow. */}
-        <View style={styles.ringSlot} testID="hero">
-          <Animated.View style={[styles.glow, glowStyle]} pointerEvents="none">
-            <SessionGlow size={GLOW} intensity={glow.peak} />
-          </Animated.View>
-          <Ring
-            value={1 - clock.progress}
-            size={RING}
-            stroke={14}
-            color={isBreak ? theme.good : paused ? theme.ink3 : 'live'}
-            track={theme.focusCard}
-            knob={theme.ink}
-            pulse={pulse}
-            label={`${formatClock(clock.remainingMs)} ${isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}`}
-          >
-            <Text style={styles.timer} fg={theme.ink} accessibilityElementsHidden importantForAccessibility="no">
-              {formatClock(clock.remainingMs)}
-            </Text>
-            <Text variant="label" color="ink3">
-              {isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}
-            </Text>
-          </Ring>
+        {/* The hero: the ring, on its glow, centred in the height the rest of the screen leaves. Drawn
+            once the slot is measured, so the ring never mounts at one size and resizes. */}
+        <View style={styles.slot} onLayout={(e) => setSlot(Math.floor(e.nativeEvent.layout.height))}>
+          {slot > 0 && (
+            <View style={[styles.ringSlot, ringBox]} testID="hero">
+              <Animated.View style={[styles.glow, glowBox, glowStyle]} pointerEvents="none">
+                <SessionGlow size={glowSize} intensity={glow.peak} />
+              </Animated.View>
+              <Ring
+                value={1 - clock.progress}
+                size={ring}
+                stroke={ring >= 220 ? 14 : 11}
+                color={isBreak ? theme.good : paused ? theme.ink3 : 'live'}
+                track={theme.focusCard}
+                knob={theme.ink}
+                pulse={pulse}
+                label={`${formatClock(clock.remainingMs)} ${isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}`}
+              >
+                <Text style={[styles.timer, timerSize]} fg={theme.ink} accessibilityElementsHidden importantForAccessibility="no">
+                  {formatClock(clock.remainingMs)}
+                </Text>
+                <Text variant="label" color="ink3">
+                  {isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}
+                </Text>
+              </Ring>
+            </View>
+          )}
         </View>
 
         {waiting && (
@@ -465,43 +496,49 @@ function LiveSession() {
               {!tunnel && <Button label={copy.distracted} variant="secondary" block={false} onPress={sessionActions.openSnapOut} />}
             </View>
             <View style={styles.controls}>
-              <RoundButton label={copy.park} icon={CircleParking} onPress={() => setSheet('park')} />
-              {!tunnel && <RoundButton label={copy.studyTrip} icon={BookOpen} active={onTrip} onPress={() => setSheet('trip')} />}
+              <SideButton label={copy.park} icon={CircleParking} onPress={() => setSheet('park')} />
+              {!tunnel && <SideButton label={`${copy.studyTrip} ↗`} icon={BookOpen} active={onTrip} onPress={() => setSheet('trip')} />}
             </View>
           </>
         )}
 
-        <View style={styles.section}>
-          <Text variant="label" color="ink3">
-            {copy.tasks}
-          </Text>
-          {tasks.length === 0 ? (
-            <Text variant="small" color="ink3">
-              {copy.noTasks}
+        {/* The next task (the artboard's "boss up"); tunnel vision lists every open one. */}
+        {tunnel ? (
+          <View style={styles.section}>
+            <Text variant="label" color="ink3">
+              {copy.tasks}
             </Text>
-          ) : (
-            (tunnel ? tasks.filter((t) => !t.done) : tasks).map((t) => (
-              <View key={t.id} style={styles.taskRow}>
-                {open?.id === t.id && <Pill label={t.priority === 'boss' ? copy.bossUp : copy.next} tint="blush" />}
-                <TaskCard title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => dayActions.toggle(t)} />
-              </View>
-            ))
-          )}
-        </View>
+            {tasks.filter((t) => !t.done).length === 0 ? (
+              <Text variant="small" color="ink3">
+                {copy.noTasks}
+              </Text>
+            ) : (
+              tasks
+                .filter((t) => !t.done)
+                .map((t) => (
+                  <TaskCard key={t.id} title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => dayActions.toggle(t)} />
+                ))
+            )}
+          </View>
+        ) : open ? (
+          <TaskCard key={open.id} title={open.title} priority={open.isRescue ? 'rescue' : open.priority} minutes={open.estimateMinutes} done={open.done} xp={xpOf(open)} onToggle={() => dayActions.toggle(open)} />
+        ) : (
+          <Text variant="small" color="ink3" style={styles.center}>
+            {tasks.length ? copy.allDone : copy.noTasks}
+          </Text>
+        )}
 
         {tunnel && <ParkingLot uid={uid} />}
 
-        {!tunnel && (
-          <View style={styles.section}>
-            {snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>}
-          </View>
-        )}
+        {!tunnel && (snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>)}
 
-        <View style={styles.section}>
-          <Button label={copy.finish} variant="secondary" onPress={sessionActions.finishBlock} />
+        <View style={styles.footer}>
+          <Button label={copy.finish} variant="quiet" size="md" block={false} onPress={sessionActions.finishBlock} />
           <Button
             label={copy.stop}
             variant="quiet"
+            size="md"
+            block={false}
             onPress={() => {
               sessionActions.stop();
               close();
@@ -509,11 +546,11 @@ function LiveSession() {
           />
         </View>
       </ScrollView>
-      {watching && <Vignette suspicion={s.suspicion} />}
+      {watching && <Vignette suspicion={s.suspicion} top={REC_HEIGHT} />}
 
       <TripSheet open={sheet === 'trip'} onClose={() => setSheet(null)} />
       <ParkSheet open={sheet === 'park'} onClose={() => setSheet(null)} />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -538,31 +575,37 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flex: 1 },
   row: { flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
-  column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.xxl, gap: space.xl },
-  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: 34, borderBottomWidth: 1 },
+  column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.sm, gap: space.md },
+  // Basis 0 so the ring inside never props the slot open: the slot is exactly the leftover height,
+  // never less than the smallest ring (below that the column scrolls).
+  slot: { flexGrow: 1, flexShrink: 0, flexBasis: 0, minHeight: RING_MIN, alignItems: 'center', justifyContent: 'center' },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: REC_HEIGHT, borderBottomWidth: 1 },
   recDot: { width: 8, height: 8, borderRadius: 4 },
   recBar: { width: 40, height: 4, borderRadius: 2, overflow: 'hidden' },
   recFill: { height: 4 },
-  vf: { position: 'absolute', width: 26, height: 26, borderWidth: 3 },
-  tl: { top: 44, left: 10, borderRightWidth: 0, borderBottomWidth: 0 },
-  tr: { top: 44, right: 10, borderLeftWidth: 0, borderBottomWidth: 0 },
-  bl: { bottom: 10, left: 10, borderRightWidth: 0, borderTopWidth: 0 },
-  br: { bottom: 10, right: 10, borderLeftWidth: 0, borderTopWidth: 0 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.lg, gap: space.sm },
+  vignette: { position: 'absolute' },
+  frame: { borderRadius: 28 },
+  vf: { position: 'absolute', width: 22, height: 22, borderWidth: 3 },
+  tl: { top: 0, left: 0, borderRightWidth: 0, borderBottomWidth: 0, borderTopLeftRadius: 10 },
+  tr: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0, borderTopRightRadius: 10 },
+  bl: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 10 },
+  br: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 10 },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.md, gap: space.sm },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tunnel: { minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
   pipsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   pip: { width: 22, height: 5, borderRadius: 3 },
   pipText: { marginLeft: space.sm },
   close: { width: size.hit, height: size.hit, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  ringSlot: { alignSelf: 'center', width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
-  glow: { position: 'absolute', width: GLOW, height: GLOW, left: (RING - GLOW) / 2, top: (RING - GLOW) / 2 },
+  ringSlot: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute' },
   timer: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 60, lineHeight: 66, letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
   titles: { gap: space.xs },
   center: { textAlign: 'center' },
   bold: { fontWeight: '600' },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  round: { width: 54, height: 54, borderRadius: 27, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  side: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: size.hit, borderRadius: radius.panel, borderWidth: 1, paddingHorizontal: space.md },
   section: { gap: space.md },
   taskRow: { gap: space.xs },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.panel, padding: space.md, borderLeftWidth: 4 },
@@ -570,8 +613,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: size.hit, height: size.hit, alignItems: 'center', justifyContent: 'center' },
   snitchRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
   snitchBubble: { flex: 1, gap: space.xs, borderWidth: 1, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: space.lg, paddingVertical: space.md },
-  snitchText: { textTransform: 'uppercase' },
-  snitchTile: { width: 64, height: 64, borderRadius: 18, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  snitchLed: { position: 'absolute', top: 7, right: 7, width: 8, height: 8, borderRadius: 4 },
+  snitchText: { textTransform: 'uppercase', fontSize: 12, lineHeight: 16 },
+  snitchTile: { width: 64, height: 64, borderRadius: 18 },
   resultCol: { flex: 1, justifyContent: 'center', gap: space.lg },
 });

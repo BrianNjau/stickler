@@ -15,6 +15,7 @@
 //   pnpm test:rls                    reads EXPO_PUBLIC_SUPABASE_URL / _ANON_KEY from .env.local
 //   SUPABASE_URL=… SUPABASE_ANON_KEY=… pnpm test:rls       (CI: the local stack)
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { after, before, describe, test } from 'node:test';
 
@@ -370,6 +371,51 @@ describe('RLS: users only ever touch their own rows', () => {
       assert.equal(still.data?.state, 'running', 'B’s session is untouched');
       assert.equal(still.data?.drift_count, 1, 'only B’s own drift is on it');
     });
+  });
+
+  // ── WP4 + WP6: the derived totals, celebrations, the crate (migration 11) ──────────────────
+
+  test('the totals views (XP, skills, tokens) show only your own rows', async () => {
+    // B earns something, so there is a row of B's to leak.
+    await b.client.rpc('fn_start_session', { p_block: b.blockId, p_preflight: true });
+    await b.client.rpc('fn_complete_block', { p_block: b.blockId });
+    for (const view of ['v_xp_totals', 'v_skill_xp', 'v_token_balance'] as const) {
+      const theirs = await a.client.from(view).select('user_id').eq('user_id', b.id);
+      assert.ifError(theirs.error);
+      assert.deepEqual(theirs.data, [], `A could read B's ${view}`);
+      const all = await a.client.from(view).select('user_id');
+      assert.ok(all.data?.every((row) => row.user_id === a.id), `an unfiltered ${view} read returns only A`);
+    }
+  });
+
+  test('celebrations: only your own, never forged, never acknowledged for someone else', async () => {
+    const bPending = await b.client.rpc('fn_pending_celebrations');
+    assert.ifError(bPending.error);
+    const bIds = (bPending.data as { id: string }[]).map((c) => c.id);
+    assert.ok(bIds.length > 0, 'B has something to celebrate');
+    const read = await a.client.from('celebrations').select('id').in('id', bIds);
+    assert.deepEqual(read.data ?? [], [], 'A could read B’s celebrations');
+    const forged = await a.client.from('celebrations').insert({ user_id: a.id, kind: 'level', key: 'level:99' }).select();
+    assert.ok(forged.error, 'a client must not be able to write a celebration');
+    const acked = await a.client.rpc('fn_ack_celebrations', { p_ids: bIds });
+    assert.equal(acked.data, 0, 'A acknowledged none of B’s');
+    const still = await b.client.rpc('fn_pending_celebrations');
+    assert.equal((still.data as unknown[]).length, bIds.length, 'B’s celebrations are still waiting for B');
+  });
+
+  test('A cannot claim with B’s claim id, read B’s claims, or write B’s rewards', async () => {
+    const claimId = randomUUID(); // fresh per run: claim ids are global, and a used one stays its owner's
+    const claim = await b.client.rpc('fn_open_crate', { p_id: claimId });
+    assert.ifError(claim.error);
+    const theirs = await a.client.rpc('fn_open_crate', { p_id: claimId });
+    assert.ok(theirs.error, 'replaying someone else’s claim id must fail');
+    const read = await a.client.from('reward_claims').select('id').eq('user_id', b.id);
+    assert.deepEqual(read.data ?? [], []);
+    const reward = await b.client.from('rewards').select('id').eq('user_id', b.id).limit(1).single();
+    const upd = await a.client.from('rewards').update({ label: 'pwned' }).eq('id', reward.data!.id).select();
+    assert.deepEqual(upd.data ?? [], [], 'A’s write reached B’s reward');
+    const ins = await a.client.from('rewards').insert({ user_id: b.id, label: 'forged' }).select();
+    assert.ok(ins.error, 'a reward owned by someone else must be rejected');
   });
 
   // ── WP2.5: the AI ledger and the plan drafter ──────────────────────────────────────────────

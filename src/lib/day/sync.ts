@@ -14,8 +14,8 @@ import { kv } from '../kv';
 import { createOutbox } from '../outbox/core';
 import { executeSessionOp, sessionWriteRejected } from '../session/api';
 import { requireSupabase } from '../supabase';
-import { isSessionOp, pendingSessionXp, type SessionOp } from '../timer/clock';
-import { fetchDay, fetchStats, fetchTangents, fetchToday, type DayData, type PlayerStats, type Tangent } from './load';
+import { isSessionOp, type SessionOp } from '../timer/clock';
+import { fetchDay, fetchTangents, fetchToday, type DayData, type Tangent } from './load';
 import { applyOp, applyOps, nextPosition, splitParts, type DayBlock, type DayOp, type DayTask, type TaskPriority } from './ops';
 
 /** Day writes and session writes share one queue, so they replay in the order they happened. */
@@ -36,7 +36,6 @@ export const queryClient = new QueryClient({
 export const keys = {
   days: (uid: string) => ['day', uid] as const,
   day: (uid: string, date: string) => ['day', uid, date] as const,
-  stats: (uid: string) => ['stats', uid] as const,
 };
 const TODAY = 'today';
 const cacheKey = (key: readonly unknown[]) => `stickler.cache.${key.join('.')}`;
@@ -44,7 +43,7 @@ const cacheKey = (key: readonly unknown[]) => `stickler.cache.${key.join('.')}`;
 // The last copy of every day and the stats, kept on the device so Today opens offline.
 queryClient.getQueryCache().subscribe((e) => {
   const k = e.query.queryKey;
-  if (e.type === 'updated' && (k[0] === 'day' || k[0] === 'stats') && e.query.state.data !== undefined) {
+  if (e.type === 'updated' && k[0] === 'day' && e.query.state.data !== undefined) {
     kv.setJSON(cacheKey(k), e.query.state.data);
   }
 });
@@ -117,8 +116,11 @@ export const outbox = createOutbox<QueuedOp>({
   },
   onDrained: () => {
     void queryClient.invalidateQueries({ queryKey: ['day'] });
-    void queryClient.invalidateQueries({ queryKey: ['stats'] });
     void queryClient.invalidateQueries({ queryKey: ['tangents'] });
+    // The payoff loop: the derived player, the vault, and any level-up or trophy the writes earned.
+    void queryClient.invalidateQueries({ queryKey: ['player'] });
+    void queryClient.invalidateQueries({ queryKey: ['vault'] });
+    void queryClient.invalidateQueries({ queryKey: ['celebrations'] });
   },
 });
 
@@ -194,33 +196,9 @@ export function useDay(uid: string | null, date: string | null, opts: { generate
   return { data, failed: q.isError && !q.data, refetch: q.refetch };
 }
 
-export function useStats(uid: string | null) {
-  const key = uid ? keys.stats(uid) : ['stats', 'none'];
-  return useQuery<PlayerStats>({
-    queryKey: key,
-    queryFn: () => fetchStats(uid!),
-    enabled: !!uid,
-    initialData: () => (uid ? cached<PlayerStats>(key) : undefined),
-    initialDataUpdatedAt: 0,
-  });
-}
 /** XP a task pays when ticked: the same sum fn_complete_task does. */
 export const xpOf = (t: Pick<DayTask, 'priority' | 'isRescue'>) => Math.round(XP.task[t.priority] * (t.isRescue ? XP.rescueMultiplier : 1));
 
-/**
- * XP that pending ticks will add once they land, so the header moves the moment a box is ticked
- * (and keeps moving offline). The server's total replaces it as soon as the queue drains.
- */
-export function pendingXp(serverBlocks: readonly DayBlock[], pending: readonly QueuedOp[]): number {
-  const tasks = new Map(serverBlocks.flatMap((b) => b.tasks).map((t) => [t.id, t]));
-  let delta = pendingSessionXp(pending.filter(isSessionOp));
-  for (const o of pending) {
-    const t = tasks.get(o.op === 'complete' || o.op === 'uncomplete' ? o.taskId : '');
-    if (!t) continue;
-    delta += o.op === 'complete' ? (t.done ? 0 : xpOf(t)) : t.done ? -xpOf(t) : 0;
-  }
-  return delta;
-}
 
 // ── writes ─────────────────────────────────────────────────────────────────────────────────────
 

@@ -47,8 +47,20 @@
       ],
       "expo-secure-store",
       "expo-web-browser",
-      ["expo-audio", { "microphonePermission": false }],
-      ["expo-notifications", { "color": "#E0902A", "defaultChannel": "rounds" }]
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#E0902A",
+          "defaultChannel": "rounds"
+        }
+      ],
+      "expo-asset"
     ],
     "experiments": {
       "typedRoutes": true

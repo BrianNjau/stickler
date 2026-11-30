@@ -1,5 +1,5 @@
 import { forwardRef, useState } from 'react';
-import { Platform, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Platform, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { Text } from './Text';
 import { useTheme } from './theme';
@@ -13,7 +13,7 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
 }
 
 /** Labelled single-line input. Label is a mono eyebrow above the field, as on the sign-in artboard. */
-export const TextField = forwardRef<TextInput, TextFieldProps>(function TextField(
+export const TextField = forwardRef<TextInputInstance, TextFieldProps>(function TextField(
   { label, error, hint, onFocus, onBlur, ...rest },
   ref,
 ) {

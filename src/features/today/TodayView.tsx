@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { levelFromXp, xpForLevel } from '@shared/types';
-
 import {
   Button,
   Card,
@@ -61,7 +59,11 @@ export type DayVM =
 export interface TodayViewProps {
   greeting: string;
   title: string | null;
+  /** All three from the server (fn_player): never computed here. */
   xp: number;
+  level: number;
+  /** 0 → 1 through the current level. */
+  levelProgress: number;
   streak: number;
   days: StripDay[];
   selected: string;
@@ -89,10 +91,8 @@ export interface TodayViewProps {
 
 const LINGER_MS = 1300;
 
-function Header({ greeting, title, xp, streak }: Pick<TodayViewProps, 'greeting' | 'title' | 'xp' | 'streak'>) {
+function Header({ greeting, title, xp, level, levelProgress: into, streak }: Pick<TodayViewProps, 'greeting' | 'title' | 'xp' | 'level' | 'levelProgress' | 'streak'>) {
   const { theme } = useTheme();
-  const level = levelFromXp(xp);
-  const into = (xp - xpForLevel(level)) / Math.max(1, xpForLevel(level + 1) - xpForLevel(level));
   return (
     <View style={styles.header}>
       <Ring value={into} size={46} stroke={5} color={theme.amber} label={`${copy.levelLabel(level)}, ${Math.round(into * 100)}% to the next`}>
@@ -172,7 +172,7 @@ function NextHero({ next, done, total, onStart }: { next: NextVM | null; done: n
  * is something to say, and the FAB. Shared by the preview and the live day.
  */
 export function TodayView(props: TodayViewProps) {
-  const { greeting, title, xp, streak, days, selected, onSelect, day, onToggle, onOpenTask, onDeleteTask, onStart, onCapture, captureBlock = null, notice, takeover, footer } =
+  const { greeting, title, xp, level, levelProgress, streak, days, selected, onSelect, day, onToggle, onOpenTask, onDeleteTask, onStart, onCapture, captureBlock = null, notice, takeover, footer } =
     props;
   const [show, setShow] = useState<'left' | 'done'>('left');
   const [adding, setAdding] = useState(false);
@@ -203,7 +203,7 @@ export function TodayView(props: TodayViewProps) {
         </>
       }
     >
-      <Header greeting={greeting} title={title} xp={xp} streak={streak} />
+      <Header greeting={greeting} title={title} xp={xp} level={level} levelProgress={levelProgress} streak={streak} />
       <DayStrip days={days} selected={selected} onSelect={onSelect} />
       {notice && (
         <Text variant="small" color="ink2" accessibilityLiveRegion="polite">

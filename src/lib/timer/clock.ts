@@ -322,19 +322,5 @@ export function applySessionOp(s: SessionSnapshot | null, o: SessionOp, breakMin
 export const applySessionOps = (s: SessionSnapshot | null, ops: readonly SessionOp[], breakMinutes: number) =>
   ops.reduce<SessionSnapshot | null>((cur, o) => applySessionOp(cur, o, breakMinutes), s);
 
-/** XP the pending session ops will pay once they land (the header moves at once, offline too). */
-export function pendingSessionXp(ops: readonly SessionOp[]): number {
-  let xp = 0;
-  for (const o of ops) {
-    if (o.op === 'sessionStart' && o.preflight) xp += 10;
-    else if (o.op === 'sessionEndRound') xp += 15;
-    else if (o.op === 'receipt') xp += 15;
-    else if (o.op === 'urgeSurfed') xp += 5;
-    else if (o.op === 'interruption' && o.kind === 'snap_out') xp += 10;
-    else if (o.op === 'interruption' && o.kind === 'attention_check' && o.source === 'yes') xp += 5;
-  }
-  return xp;
-}
-
 /** The combo a clean block would pay with, for the celebration before the server answers. */
 export const comboMultiplier = (combo: number) => Math.min(2, 1 + 0.25 * Math.max(0, combo - 1));

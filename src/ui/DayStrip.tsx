@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { haptic } from './haptics';
@@ -72,7 +72,7 @@ function DayPill({ d, on, onPress }: { d: StripDay; on: boolean; onPress: () => 
 
 /** Horizontal date selector: seven days, today's pill in ink with an amber weekday. Snaps, remembers. */
 export function DayStrip({ days, selected, onSelect, memoryKey = 'today' }: DayStripProps) {
-  const ref = useRef<ScrollView>(null);
+  const ref = useRef<ScrollViewInstance>(null);
   const start = remembered.get(memoryKey) ?? 0;
 
   useEffect(() => {

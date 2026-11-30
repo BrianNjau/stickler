@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -22,8 +22,14 @@ export function Screen({ children, overlay, clearFab }: ScreenProps) {
   const { theme } = useTheme();
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={[styles.fill, { backgroundColor: theme.ground }]}>
-      <ScrollView contentContainerStyle={[styles.content, clearFab && styles.clearFab]}>
-        {Children.toArray(children).map((child, i) => (
+      {/* The keyboard never covers a field: the scroll insets itself and taps go through. */}
+      <ScrollView
+        contentContainerStyle={[styles.content, clearFab && styles.clearFab]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+        automaticallyAdjustKeyboardInsets
+      >
+        {flatten(children).map((child, i) => (
           <Rise key={i} index={i}>
             {child}
           </Rise>
@@ -31,6 +37,13 @@ export function Screen({ children, overlay, clearFab }: ScreenProps) {
       </ScrollView>
       {overlay && <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>{overlay}</View>}
     </SafeAreaView>
+  );
+}
+
+/** Top-level children, with inline fragments opened up, so every card gets the column's gap. */
+function flatten(children: ReactNode): ReactNode[] {
+  return Children.toArray(children).flatMap((child) =>
+    isValidElement(child) && child.type === Fragment ? flatten((child as ReactElement<{ children?: ReactNode }>).props.children) : [child],
   );
 }
 
