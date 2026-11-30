@@ -31,6 +31,6 @@ export { LiveGradient, SessionGlow } from './gradient';
 export { LevelUp } from './LevelUp';
 export { Ring, type RingProps } from './Ring';
 export { Rise } from './Rise';
-export { chime } from './sound';
+export { chime, setSoundsEnabled } from './sound';
 export { StatNumber, type StatNumberProps } from './StatNumber';
 export { TaskCard, type TaskCardProps } from './TaskCard';

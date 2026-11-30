@@ -12,9 +12,22 @@ import { RPC, XP } from '@shared/types';
 
 import { kv } from '../kv';
 import { createOutbox } from '../outbox/core';
+import { executeSessionOp, sessionWriteRejected } from '../session/api';
 import { requireSupabase } from '../supabase';
-import { fetchDay, fetchLiveSession, fetchStats, fetchToday, type DayData, type PlayerStats } from './load';
+import { isSessionOp, pendingSessionXp, type SessionOp } from '../timer/clock';
+import { fetchDay, fetchStats, fetchTangents, fetchToday, type DayData, type PlayerStats, type Tangent } from './load';
 import { applyOp, applyOps, nextPosition, splitParts, type DayBlock, type DayOp, type DayTask, type TaskPriority } from './ops';
+
+/** Day writes and session writes share one queue, so they replay in the order they happened. */
+export type QueuedOp = DayOp | SessionOp;
+const isDayOp = (o: QueuedOp): o is DayOp => !isSessionOp(o);
+
+/** The day as the session writes leave it: a completed block is completed before the server says so. */
+function applyQueued(blocks: DayBlock[], ops: readonly QueuedOp[]): DayBlock[] {
+  const done = new Set(ops.flatMap((o) => (o.op === 'blockComplete' ? [o.blockId] : [])));
+  const withDay = applyOps(blocks, ops.filter(isDayOp));
+  return done.size ? withDay.map((b) => (done.has(b.id) ? { ...b, completed: true } : b)) : withDay;
+}
 
 export const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15_000, refetchOnWindowFocus: false } },
@@ -24,7 +37,6 @@ export const keys = {
   days: (uid: string) => ['day', uid] as const,
   day: (uid: string, date: string) => ['day', uid, date] as const,
   stats: (uid: string) => ['stats', uid] as const,
-  live: (uid: string) => ['liveSession', uid] as const,
 };
 const TODAY = 'today';
 const cacheKey = (key: readonly unknown[]) => `stickler.cache.${key.join('.')}`;
@@ -39,7 +51,8 @@ queryClient.getQueryCache().subscribe((e) => {
 
 // ── the executor: one queued write → one server call ───────────────────────────────────────────
 
-async function execute(o: DayOp): Promise<void> {
+async function execute(o: QueuedOp): Promise<void> {
+  if (isSessionOp(o)) return executeSessionOp(o);
   const supabase = requireSupabase();
   const check = (r: { error: unknown }) => {
     if (r.error) throw r.error;
@@ -81,29 +94,42 @@ async function execute(o: DayOp): Promise<void> {
 
 // ── notices: what the screen says about the queue ──────────────────────────────────────────────
 
-let rejected: { at: number; op: DayOp['op'] } | null = null;
+let rejected: { at: number; op: QueuedOp['op'] } | null = null;
 const noticeListeners = new Set<() => void>();
 const setRejected = (v: typeof rejected) => {
   rejected = v;
   noticeListeners.forEach((l) => l());
 };
 
-export const outbox = createOutbox<DayOp>({
+export const outbox = createOutbox<QueuedOp>({
   storage: kv,
   execute,
   // Fold the landed write into every cached day before it leaves the queue: no flicker.
   onSynced: (o) => {
-    queryClient.setQueriesData<DayData>({ queryKey: ['day'] }, (d) => (d?.kind === 'day' ? { ...d, blocks: applyOp(d.blocks, o) } : d));
+    queryClient.setQueriesData<DayData>({ queryKey: ['day'] }, (d) =>
+      d?.kind === 'day' ? { ...d, blocks: isDayOp(o) ? applyOp(d.blocks, o) : applyQueued(d.blocks, [o]) } : d,
+    );
   },
   onRejected: (o) => {
     setRejected({ at: Date.now(), op: o.op });
+    if (isSessionOp(o)) void sessionWriteRejected(o);
     void queryClient.invalidateQueries({ queryKey: ['day'] });
   },
   onDrained: () => {
     void queryClient.invalidateQueries({ queryKey: ['day'] });
     void queryClient.invalidateQueries({ queryKey: ['stats'] });
+    void queryClient.invalidateQueries({ queryKey: ['tangents'] });
   },
 });
+
+/** The parking lot, with tangents parked offline (still queued) on top. */
+export function useTangents(uid: string | null): Tangent[] {
+  const q = useQuery({ queryKey: ['tangents', uid ?? 'none'], queryFn: () => fetchTangents(uid!), enabled: !!uid });
+  const { pending } = useSync();
+  const queued = pending.flatMap((o) => (o.op === 'park' ? [{ id: o.id, body: o.body, parkedAt: new Date().toISOString() }] : []));
+  const server = q.data ?? [];
+  return [...queued.filter((t) => !server.some((s) => s.id === t.id)), ...server];
+}
 
 // Retry whenever the app comes back to the foreground, or the browser says it is online again.
 AppState.addEventListener('change', (s) => {
@@ -120,10 +146,10 @@ export function useOutboxUser(uid: string | null) {
 }
 
 export interface SyncState {
-  pending: readonly DayOp[];
+  pending: readonly QueuedOp[];
   /** True when a write has failed to send at least once (we are probably offline). */
   waiting: boolean;
-  rejected: { at: number; op: DayOp['op'] } | null;
+  rejected: { at: number; op: QueuedOp['op'] } | null;
 }
 
 const items = () => outbox.items();
@@ -138,7 +164,7 @@ export function useSync(): SyncState {
     () => rejected,
   );
   return useMemo(
-    () => ({ pending: queue.map((i) => i.payload as DayOp), waiting: queue.some((i) => i.attempts > 0), rejected: r }),
+    () => ({ pending: queue.map((i) => i.payload as QueuedOp), waiting: queue.some((i) => i.attempts > 0), rejected: r }),
     [queue, r],
   );
 }
@@ -162,7 +188,7 @@ export function useDay(uid: string | null, date: string | null, opts: { generate
   });
   const { pending } = useSync();
   const data = useMemo<DayData | undefined>(
-    () => (q.data?.kind === 'day' ? { ...q.data, blocks: applyOps(q.data.blocks, pending) } : q.data),
+    () => (q.data?.kind === 'day' ? { ...q.data, blocks: applyQueued(q.data.blocks, pending) } : q.data),
     [q.data, pending],
   );
   return { data, failed: q.isError && !q.data, refetch: q.refetch };
@@ -178,11 +204,6 @@ export function useStats(uid: string | null) {
     initialDataUpdatedAt: 0,
   });
 }
-
-export function useLiveSession(uid: string | null) {
-  return useQuery({ queryKey: uid ? keys.live(uid) : ['liveSession', 'none'], queryFn: () => fetchLiveSession(uid!), enabled: !!uid });
-}
-
 /** XP a task pays when ticked: the same sum fn_complete_task does. */
 export const xpOf = (t: Pick<DayTask, 'priority' | 'isRescue'>) => Math.round(XP.task[t.priority] * (t.isRescue ? XP.rescueMultiplier : 1));
 
@@ -190,9 +211,9 @@ export const xpOf = (t: Pick<DayTask, 'priority' | 'isRescue'>) => Math.round(XP
  * XP that pending ticks will add once they land, so the header moves the moment a box is ticked
  * (and keeps moving offline). The server's total replaces it as soon as the queue drains.
  */
-export function pendingXp(serverBlocks: readonly DayBlock[], pending: readonly DayOp[]): number {
+export function pendingXp(serverBlocks: readonly DayBlock[], pending: readonly QueuedOp[]): number {
   const tasks = new Map(serverBlocks.flatMap((b) => b.tasks).map((t) => [t.id, t]));
-  let delta = 0;
+  let delta = pendingSessionXp(pending.filter(isSessionOp));
   for (const o of pending) {
     const t = tasks.get(o.op === 'complete' || o.op === 'uncomplete' ? o.taskId : '');
     if (!t) continue;

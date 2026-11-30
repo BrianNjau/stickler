@@ -1391,6 +1391,7 @@ export type Database = {
       }
     }
     Functions: {
+      _acted_at: { Args: { p_at: string }; Returns: string }
       _award_tokens: {
         Args: {
           p_amount: number
@@ -1411,6 +1412,17 @@ export type Database = {
         }
         Returns: number
       }
+      _can_see_line: { Args: { p: string }; Returns: boolean }
+      _ensure_stats: { Args: { p_user: string }; Returns: undefined }
+      _owns_block: { Args: { p: string }; Returns: boolean }
+      _owns_day: { Args: { p: string }; Returns: boolean }
+      _owns_goal: { Args: { p: string }; Returns: boolean }
+      _owns_place: { Args: { p: string }; Returns: boolean }
+      _owns_plan: { Args: { p: string }; Returns: boolean }
+      _owns_quest: { Args: { p: string }; Returns: boolean }
+      _owns_session: { Args: { p: string }; Returns: boolean }
+      _owns_task: { Args: { p: string }; Returns: boolean }
+      _owns_track: { Args: { p: string }; Returns: boolean }
       fn_apply_template: {
         Args: { p_goal: string; p_template: string }
         Returns: {
@@ -1443,7 +1455,7 @@ export type Database = {
         Returns: Json
       }
       fn_end_round: {
-        Args: { p_session: string }
+        Args: { p_round?: number; p_session: string }
         Returns: {
           away_ms: number
           block_id: string
@@ -1499,6 +1511,7 @@ export type Database = {
       fn_log_interruption: {
         Args: {
           p_away_ms?: number
+          p_id?: string
           p_kind: Database["public"]["Enums"]["interruption_kind"]
           p_note?: string
           p_session: string
@@ -1509,6 +1522,7 @@ export type Database = {
       fn_log_receipt: {
         Args: {
           p_body: string
+          p_id?: string
           p_session: string
           p_skill?: string
           p_source?: string
@@ -1521,9 +1535,42 @@ export type Database = {
       }
       fn_open_crate: { Args: never; Returns: Json }
       fn_pace: { Args: { p_date?: string }; Returns: Json }
-      fn_park_tangent: { Args: { p_body: string; p_id?: string }; Returns: Json }
+      fn_park_tangent: {
+        Args: { p_body: string; p_id?: string }
+        Returns: Json
+      }
+      fn_pause_session: {
+        Args: { p_at?: string; p_session: string }
+        Returns: {
+          away_ms: number
+          block_id: string
+          created_at: string
+          drift_count: number
+          ended_at: string | null
+          focus_ms: number
+          id: string
+          paused_at: string | null
+          paused_ms: number
+          preflight_passed: boolean
+          round_ends_at: string | null
+          round_index: number
+          round_minutes: number
+          rounds_planned: number
+          started_at: string
+          state: Database["public"]["Enums"]["session_state"]
+          suspicion: number
+          trip_ms: number
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "focus_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       fn_resume_round: {
-        Args: { p_session: string }
+        Args: { p_at?: string; p_session: string }
         Returns: {
           away_ms: number
           block_id: string
@@ -1552,39 +1599,26 @@ export type Database = {
           isSetofReturn: false
         }
       }
-      fn_start_session: {
-        Args: { p_block: string; p_preflight?: boolean }
-        Returns: {
-          away_ms: number
-          block_id: string
-          created_at: string
-          drift_count: number
-          ended_at: string | null
-          focus_ms: number
-          id: string
-          paused_at: string | null
-          paused_ms: number
-          preflight_passed: boolean
-          round_ends_at: string | null
-          round_index: number
-          round_minutes: number
-          rounds_planned: number
-          started_at: string
-          state: Database["public"]["Enums"]["session_state"]
-          suspicion: number
-          trip_ms: number
-          user_id: string
-        }
-        SetofOptions: {
-          from: "*"
-          to: "focus_sessions"
-          isOneToOne: true
-          isSetofReturn: false
-        }
-      }
+      fn_server_time: { Args: never; Returns: string }
       fn_split_task: {
         Args: { p_parts: Json; p_task: string }
-        Returns: Database["public"]["Tables"]["tasks"]["Row"][]
+        Returns: {
+          actual_minutes: number | null
+          block_id: string
+          completed_at: string | null
+          created_at: string
+          estimate_minutes: number | null
+          id: string
+          is_rescue: boolean
+          is_review: boolean
+          parent_task_id: string | null
+          position: number
+          priority: Database["public"]["Enums"]["task_priority"]
+          quest_item_id: string | null
+          skill: string | null
+          title: string
+          user_id: string
+        }[]
         SetofOptions: {
           from: "*"
           to: "tasks"
@@ -1593,6 +1627,73 @@ export type Database = {
         }
       }
       fn_start_plan: { Args: { p_edits?: Json; p_plan: string }; Returns: Json }
+      fn_start_session: {
+        Args: {
+          p_at?: string
+          p_block: string
+          p_id?: string
+          p_intent?: string
+          p_preflight?: boolean
+          p_skipped?: boolean
+        }
+        Returns: {
+          away_ms: number
+          block_id: string
+          created_at: string
+          drift_count: number
+          ended_at: string | null
+          focus_ms: number
+          id: string
+          paused_at: string | null
+          paused_ms: number
+          preflight_passed: boolean
+          round_ends_at: string | null
+          round_index: number
+          round_minutes: number
+          rounds_planned: number
+          started_at: string
+          state: Database["public"]["Enums"]["session_state"]
+          suspicion: number
+          trip_ms: number
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "focus_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      fn_stop_session: {
+        Args: { p_at?: string; p_session: string }
+        Returns: {
+          away_ms: number
+          block_id: string
+          created_at: string
+          drift_count: number
+          ended_at: string | null
+          focus_ms: number
+          id: string
+          paused_at: string | null
+          paused_ms: number
+          preflight_passed: boolean
+          round_ends_at: string | null
+          round_index: number
+          round_minutes: number
+          rounds_planned: number
+          started_at: string
+          state: Database["public"]["Enums"]["session_state"]
+          suspicion: number
+          trip_ms: number
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "focus_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
       fn_streak: { Args: { p_user?: string }; Returns: number }
       fn_suggest_cuts: {
         Args: { p_date?: string }
@@ -1604,6 +1705,7 @@ export type Database = {
         }[]
       }
       fn_uncomplete_task: { Args: { p_task: string }; Returns: undefined }
+      fn_urge_surfed: { Args: { p_key: string }; Returns: Json }
     }
     Enums: {
       block_kind:

@@ -88,23 +88,23 @@ export async function fetchStats(uid: string): Promise<PlayerStats> {
   return { xp: xp.data?.xp ?? 0, streak: typeof streak.data === 'number' ? streak.data : 0 };
 }
 
-/** The user's running/paused/break session, if any (the session engine itself is WP3b). */
-export async function fetchLiveSession(uid: string): Promise<{ id: string; blockId: string } | null> {
-  const { data, error } = await requireSupabase()
-    .from('focus_sessions')
-    .select('id, block_id')
-    .eq('user_id', uid)
-    .in('state', ['running', 'paused', 'break'])
-    .order('started_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw error;
-  return data ? { id: data.id, blockId: data.block_id } : null;
+export interface Tangent {
+  id: string;
+  body: string;
+  parkedAt: string;
 }
 
-/** Creates the focus_sessions row (fn_start_session). Online only: the timer it starts is server time. */
-export async function startSession(blockId: string): Promise<string> {
-  const { data, error } = await requireSupabase().rpc(RPC.startSession, { p_block: blockId, p_preflight: false });
-  if (error || !data) throw error ?? new Error('no session');
-  return data.id;
+/** The parking lot: unresolved tangents parked in the last day, newest first. */
+export async function fetchTangents(uid: string): Promise<Tangent[]> {
+  const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+  const { data, error } = await requireSupabase()
+    .from('tangents')
+    .select('id, body, parked_at')
+    .eq('user_id', uid)
+    .is('resolved_at', null)
+    .gte('parked_at', since)
+    .order('parked_at', { ascending: false })
+    .limit(30);
+  if (error) throw error;
+  return data.map((t) => ({ id: t.id, body: t.body, parkedAt: t.parked_at }));
 }

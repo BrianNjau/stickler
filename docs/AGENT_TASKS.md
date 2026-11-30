@@ -57,27 +57,49 @@ Wizard: (1) "What do you want, in your own words?" free text, (2) why it matters
 
 ---
 
-## WP3 — Today screen and the timer (3–4 days) — *the heart of the app*
-Layout mirrors the prototype: player bar, feeds line, blocks with tasks, Now panel, side cards.
-Mobile is single-column with the Now panel pinned as a bottom sheet that expands.
+## WP3 — Today screen and the timer — *the heart of the app*
+Split into two packages, one PR each.
 
-1. `fn_generate_day` on first open of a date; pull-to-refresh rerolls with `p_force`.
-2. Task rows: tap to complete (`fn_complete_task`), long-press for priority, swipe to delete,
-   split button for tasks ≥25 min (creates three child tasks via `parent_task_id`).
-3. Timer: `fn_start_session` → store `round_ends_at`; render countdown from wall clock; schedule a
-   local notification for round end and block end; on foreground, reconcile with the server.
-4. Rounds: at round end, `fn_end_round`, break countdown, auto-resume with `fn_resume_round`.
-5. Pre-flight sheet before a study block; skipping is allowed and logged.
-6. Tunnel vision: hides everything except the current block, parking lot and exit.
-7. Drift guard: `AppState` change → if away ≥5 s while running, ask on return; study trips via the
-   launchpad suppress the question; ≥3 min trips ask for a receipt.
-8. Attention checks on a random 18–30 min timer (respect `attention_checks_on`).
-9. Snap-out flow: cause → tailored tip → two guided physiological sighs → tiny next step →
-   5-minute sprint (`fn_log_interruption` kind `snap_out`).
-10. Parking lot (`tangents`) with the 10-minute urge hold.
+### WP3a — the live day ✅ (PR #7)
+- Day generator (migration 09): blocks from `daily_capacity_minutes` and the workday window; the
+  review block is filled first and is never empty; rescue only after a week of history, at most
+  one a day. `fn_start_plan` makes "Start this plan" one transaction.
+- Today on real data: tick/untick (`fn_complete_task` / `fn_uncomplete_task`) with the polish
+  treatment; add, rename, reprioritise (long-press opens the task sheet), swipe to delete, split
+  tasks ≥25 min into three steps (`fn_split_task`). The FAB adds a task to the current block or
+  parks a tangent.
+- Every write goes through a per-user outbox (persisted, replayed in order): optimistic, survives
+  offline and restarts, rolls back when the server refuses. This is the *only* offline work in v1
+  until WP5 (see below).
+- Day strip: past read-only, tomorrow generated on demand.
+- Not built: pull-to-refresh reroll — lint bans `RefreshControl` as a spinner (WP2.7). The forced
+  regeneration path exists and is tested; it has no button yet.
 
-**Done when:** kill the app mid-round, reopen 20 minutes later, and the timer is correct; the same
-session is visible on web within 2 seconds (Realtime on `focus_sessions`).
+### WP3b — the session engine (branch `wp/3b-session-engine`)
+1. **The clock is server truth.** Remaining time is always `focus_sessions.round_ends_at` minus the
+   server's now (measured from `fn_server_time` against the monotonic clock, so a changed device
+   clock moves nothing). Intervals only re-render. Backgrounded, locked, killed or offline, the app
+   lands where the session *should* be: each due round end / break end is replayed with the moment
+   it was due (migration 10 anchors breaks and rounds to that moment, and every call is replay-safe).
+2. Block run: pre-flight inspection into `fn_start_session` (+10 XP passed; skipping is allowed,
+   logged, and starts the Snitch at 10% suspicion), rounds with breaks and auto-resume
+   (`fn_end_round` / `fn_resume_round`), pause/resume (`fn_pause_session` / `fn_resume_round`),
+   completion through `fn_complete_block` with the combo multiplier. Round-end chime and haptic
+   respect the iOS silent switch and Settings → Sounds.
+3. Local notifications for every round end and break end still to come, so they fire with the app
+   closed; rescheduled on every change and cancelled when a round ends early (pause, stop, finish).
+4. Accountability, as the prototype behaves: drift guard on `AppState` (≥5 s away while a round
+   runs → asked on return; logged through `fn_log_interruption`); study-trip launchpad (a sanctioned
+   resource is not a drift; ≥3 min asks for a recall receipt through `fn_log_receipt`); attention
+   checks every 18–30 min (`attention_checks_on`); the snap-out protocol; urge surfing; tunnel
+   vision. The Snitch's suspicion, REC bar and vignette move only on recorded events.
+5. Session writes share the WP3a outbox: a round completed in airplane mode syncs on reconnect.
+6. RLS: every client-writable table with a parent foreign key checks the parent is yours.
+
+**Done when:** one full block from pre-flight to completion on a device, including backgrounding
+mid-round, killing and reopening the app mid-round, and a notification firing with the app closed;
+a round completed in airplane mode syncs on reconnect; `pnpm test:rls` is green on the hosted
+project. (The same session on web within 2 seconds rides on Realtime on `focus_sessions`.)
 
 ---
 
@@ -93,7 +115,11 @@ twice offline then syncing grants XP once.
 
 ---
 
-## WP5 — Offline and sync (2 days)
+## WP5 — Offline and sync (2 days) — ⏸ deferred until after a week of real use
+> Deferred. The WP3a outbox already keeps the current day's ticks, task edits, parks and every
+> session write safe offline and replays them on reconnect. The full SQLite mirror below waits until
+> a week of real use shows where the outbox falls short.
+
 - `expo-sqlite` mirror of today's day plan, blocks, tasks, session, tangents.
 - Outbox table (`OutboxItem` in shared/types) with exponential backoff; RPC calls carry their own
   idempotency via the ledger, so replaying is safe.
@@ -145,7 +171,10 @@ a stream of them.
 
 ---
 
-## WP9 — Commute and feasibility (2–3 days)
+## WP9 — Commute and feasibility (2–3 days) — ⏸ deferred until after a week of real use
+> Deferred, with WP5: build it once a week of real days shows how far plans and travel actually
+> drift. `fn_feasibility` and `fn_suggest_cuts` exist server-side; nothing calls them yet.
+
 - Places screen: save Home / Office / Gym via Google Places autocomplete (`expo-location` for
   current position).
 - Attach legs to a day: "I need to be at X by 09:00" → creates a `commute_legs` row and a `commute`

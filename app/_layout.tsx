@@ -23,11 +23,14 @@ import { StyleSheet, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { BrandSplash } from '@/features/onboarding';
+import { SessionLayer } from '@/features/session';
 import { loadAccount, useAccount } from '@/lib/account';
 import { startAuth, takePendingRoute, useAuth } from '@/lib/auth';
 import { queryClient, useOutboxUser } from '@/lib/day';
 import { useIntroSeen } from '@/lib/firstRun';
-import { MascotPrefsProvider, palette, ThemeProvider, type, useReducedMotion } from '@/ui';
+import { useSoundsOn } from '@/lib/prefs';
+import { useSessionEngine } from '@/lib/session';
+import { MascotPrefsProvider, palette, setSoundsEnabled, ThemeProvider, type, useReducedMotion } from '@/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -68,6 +71,11 @@ export default function RootLayout() {
   }, [uid]);
   // Writes queued while offline belong to the user who made them.
   useOutboxUser(uid);
+  // The session engine: the clock, notifications, the drift guard. Only for a signed-in user.
+  useSessionEngine(status === 'ready' ? uid : null);
+  // Settings → Sounds (a device preference). The iOS silent switch is respected regardless.
+  const soundsOn = useSoundsOn();
+  useEffect(() => setSoundsEnabled(soundsOn), [soundsOn]);
 
   // One-shot landing after sign-in, e.g. a new trial goes to goal intake rather than Today.
   useEffect(() => {
@@ -120,6 +128,8 @@ export default function RootLayout() {
                 <Stack.Screen name="auth/callback" />
               </Stack>
             )}
+            {/* The session's questions (pre-flight, check-in, receipt, attention, snap-out), over any screen. */}
+            {status === 'ready' && <SessionLayer />}
             {!splashDone && <BrandSplash ready={status !== 'loading'} onDone={endSplash} />}
           </NavThemeProvider>
         </MascotPrefsProvider>
