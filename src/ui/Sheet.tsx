@@ -93,14 +93,15 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
           />
         </Animated.View>
 
-        <KeyboardAvoidingView behavior="padding" style={styles.dock} pointerEvents="box-none">
+        {/* The one thing that makes room for the keyboard. The sheet shrinks into what is left and
+            its body scrolls, so the field being typed into stays in view. */}
+        <KeyboardAvoidingView behavior="padding" style={[styles.dock, { paddingTop: insets.top + space.lg }]} pointerEvents="box-none">
           <Animated.View
             accessibilityViewIsModal
             style={[
               styles.sheet,
               elevation.raised,
-              // Never taller than the screen below the status bar; the content scrolls inside.
-              { backgroundColor: theme.surface, maxHeight: height - insets.top - space.lg },
+              { backgroundColor: theme.surface },
               sheetStyle,
             ]}
           >
@@ -128,7 +129,6 @@ export function Sheet({ visible, title, onClose, children }: SheetProps) {
               contentContainerStyle={[styles.body, { paddingBottom: space.xl + insets.bottom }]}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="interactive"
-              automaticallyAdjustKeyboardInsets
               showsVerticalScrollIndicator={false}
             >
               {children}
@@ -149,9 +149,11 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.sheet,
     borderTopRightRadius: radius.sheet,
     overflow: 'hidden',
+    // Shrinks to the space above the keyboard (and below the status bar) instead of overflowing it.
+    flexShrink: 1,
   },
   grip: { paddingHorizontal: size.gutter, paddingTop: space.sm, paddingBottom: space.md, gap: space.lg },
-  scroll: { flexGrow: 0 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
   body: { paddingHorizontal: size.gutter, gap: space.lg },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: radius.pill },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },

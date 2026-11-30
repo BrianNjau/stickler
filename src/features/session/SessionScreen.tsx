@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from 'zustand';
@@ -15,7 +15,6 @@ import {
   elevation,
   glow,
   MascotBubble,
-  Pill,
   radius,
   Ring,
   SessionGlow,
@@ -36,10 +35,13 @@ import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
 
 import { sessionCopy as copy } from './copy';
 
+/** The ring's largest size (the artboard); it shrinks to fit shorter phones. */
 const RING = 268;
+const RING_MIN = 168;
+/** First guess at everything on the running screen except the ring; replaced by the measured value. */
+const CHROME = 500;
 const REC_HEIGHT = 34;
 const VF_GAP = 8;
-const GLOW = 380;
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -317,6 +319,11 @@ function LiveSession() {
   const today = useDay(uid, null);
   const [sheet, setSheet] = useState<'trip' | 'park' | null>(null);
   const glowLevel = useSharedValue(glow.rest / glow.peak);
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // Measured, not guessed: the scroll area's height, and the height of everything but the ring.
+  const [visible, setVisible] = useState(0);
+  const [chrome, setChrome] = useState(CHROME);
 
   // A round ending in front of the user: the glow brightens 20% → 32% and settles (the ring pulses).
   useEffect(() => {
@@ -362,11 +369,29 @@ function LiveSession() {
 
   const isBreak = clock.phase === 'break';
   const paused = clock.phase === 'paused';
+  // One screen, as drawn: the ring takes what the phone has left after everything else. Below
+  // RING_MIN the column scrolls instead of shrinking further (an iPhone SE).
+  const usable = visible || height - insets.top - insets.bottom - (watching ? REC_HEIGHT : 0);
+  const ring = Math.round(Math.max(RING_MIN, Math.min(RING, width - size.gutter * 2, usable - chrome)));
+  const glowSize = Math.round(ring * 1.42);
+  const ringBox = { width: ring, height: ring };
+  const glowBox = { width: glowSize, height: glowSize, left: (ring - glowSize) / 2, top: (ring - glowSize) / 2 };
+  const timerSize = { fontSize: Math.round(ring * 0.224), lineHeight: Math.round(ring * 0.246) };
 
   return (
     <SafeAreaView style={[styles.fill, { backgroundColor: theme.focusBg }]} edges={['top', 'bottom', 'left', 'right']}>
       {watching && <RecStrip observed={observed} suspicion={s.suspicion} />}
-      <ScrollView contentContainerStyle={styles.column}>
+      <ScrollView
+        contentContainerStyle={styles.column}
+        bounces={false}
+        showsVerticalScrollIndicator={false}
+        onLayout={(e) => setVisible(Math.round(e.nativeEvent.layout.height))}
+        // Content taller than the screen means the ring must give way; the spacer absorbs any surplus.
+        onContentSizeChange={(_, h) => {
+          const c = Math.round(h) - ring;
+          if (Math.round(h) > (visible || usable) + 1 && Math.abs(c - chrome) > 1) setChrome(c);
+        }}
+      >
         <View style={styles.top}>
           <Pips round={clock.round} of={clock.rounds} done={clock.roundsDone} />
           <View style={styles.topRight}>
@@ -403,21 +428,21 @@ function LiveSession() {
         </View>
 
         {/* The hero: the ring, on its glow. */}
-        <View style={styles.ringSlot} testID="hero">
-          <Animated.View style={[styles.glow, glowStyle]} pointerEvents="none">
-            <SessionGlow size={GLOW} intensity={glow.peak} />
+        <View style={[styles.ringSlot, ringBox]} testID="hero">
+          <Animated.View style={[styles.glow, glowBox, glowStyle]} pointerEvents="none">
+            <SessionGlow size={glowSize} intensity={glow.peak} />
           </Animated.View>
           <Ring
             value={1 - clock.progress}
-            size={RING}
-            stroke={14}
+            size={ring}
+            stroke={ring >= 220 ? 14 : 11}
             color={isBreak ? theme.good : paused ? theme.ink3 : 'live'}
             track={theme.focusCard}
             knob={theme.ink}
             pulse={pulse}
             label={`${formatClock(clock.remainingMs)} ${isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}`}
           >
-            <Text style={styles.timer} fg={theme.ink} accessibilityElementsHidden importantForAccessibility="no">
+            <Text style={[styles.timer, timerSize]} fg={theme.ink} accessibilityElementsHidden importantForAccessibility="no">
               {formatClock(clock.remainingMs)}
             </Text>
             <Text variant="label" color="ink3">
@@ -481,37 +506,45 @@ function LiveSession() {
           </>
         )}
 
-        <View style={styles.section}>
-          <Text variant="label" color="ink3">
-            {copy.tasks}
-          </Text>
-          {tasks.length === 0 ? (
-            <Text variant="small" color="ink3">
-              {copy.noTasks}
+        {/* The next task (the artboard's "boss up"); tunnel vision lists every open one. */}
+        {tunnel ? (
+          <View style={styles.section}>
+            <Text variant="label" color="ink3">
+              {copy.tasks}
             </Text>
-          ) : (
-            (tunnel ? tasks.filter((t) => !t.done) : tasks).map((t) => (
-              <View key={t.id} style={styles.taskRow}>
-                {open?.id === t.id && <Pill label={t.priority === 'boss' ? copy.bossUp : copy.next} tint="blush" />}
-                <TaskCard title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => dayActions.toggle(t)} />
-              </View>
-            ))
-          )}
-        </View>
+            {tasks.filter((t) => !t.done).length === 0 ? (
+              <Text variant="small" color="ink3">
+                {copy.noTasks}
+              </Text>
+            ) : (
+              tasks
+                .filter((t) => !t.done)
+                .map((t) => (
+                  <TaskCard key={t.id} title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => dayActions.toggle(t)} />
+                ))
+            )}
+          </View>
+        ) : open ? (
+          <TaskCard key={open.id} title={open.title} priority={open.isRescue ? 'rescue' : open.priority} minutes={open.estimateMinutes} done={open.done} xp={xpOf(open)} onToggle={() => dayActions.toggle(open)} />
+        ) : (
+          <Text variant="small" color="ink3" style={styles.center}>
+            {tasks.length ? copy.allDone : copy.noTasks}
+          </Text>
+        )}
 
         {tunnel && <ParkingLot uid={uid} />}
 
-        {!tunnel && (
-          <View style={styles.section}>
-            {snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>}
-          </View>
-        )}
+        {/* Room to spare goes here, so the Snitch sits at the bottom of the screen. */}
+        <View style={styles.spacer} />
+        {!tunnel && (snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>)}
 
-        <View style={styles.section}>
-          <Button label={copy.finish} variant="secondary" onPress={sessionActions.finishBlock} />
+        <View style={styles.footer}>
+          <Button label={copy.finish} variant="quiet" size="md" block={false} onPress={sessionActions.finishBlock} />
           <Button
             label={copy.stop}
             variant="quiet"
+            size="md"
+            block={false}
             onPress={() => {
               sessionActions.stop();
               close();
@@ -548,7 +581,9 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flex: 1 },
   row: { flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
-  column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.xxl, gap: space.xl },
+  column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.sm, gap: space.md },
+  spacer: { flexGrow: 1, minHeight: 0 },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: REC_HEIGHT, borderBottomWidth: 1 },
   recDot: { width: 8, height: 8, borderRadius: 4 },
   recBar: { width: 40, height: 4, borderRadius: 2, overflow: 'hidden' },
@@ -560,15 +595,15 @@ const styles = StyleSheet.create({
   tr: { top: 0, right: 0, borderLeftWidth: 0, borderBottomWidth: 0, borderTopRightRadius: 10 },
   bl: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 10 },
   br: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 10 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.lg, gap: space.sm },
+  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.md, gap: space.sm },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tunnel: { minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
   pipsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   pip: { width: 22, height: 5, borderRadius: 3 },
   pipText: { marginLeft: space.sm },
   close: { width: size.hit, height: size.hit, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  ringSlot: { alignSelf: 'center', width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
-  glow: { position: 'absolute', width: GLOW, height: GLOW, left: (RING - GLOW) / 2, top: (RING - GLOW) / 2 },
+  ringSlot: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
+  glow: { position: 'absolute' },
   timer: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 60, lineHeight: 66, letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
   titles: { gap: space.xs },
   center: { textAlign: 'center' },
@@ -582,7 +617,7 @@ const styles = StyleSheet.create({
   iconBtn: { width: size.hit, height: size.hit, alignItems: 'center', justifyContent: 'center' },
   snitchRow: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md },
   snitchBubble: { flex: 1, gap: space.xs, borderWidth: 1, borderRadius: 16, borderBottomRightRadius: 4, paddingHorizontal: space.lg, paddingVertical: space.md },
-  snitchText: { textTransform: 'uppercase' },
+  snitchText: { textTransform: 'uppercase', fontSize: 12, lineHeight: 16 },
   snitchTile: { width: 64, height: 64, borderRadius: 18 },
   resultCol: { flex: 1, justifyContent: 'center', gap: space.lg },
 });
