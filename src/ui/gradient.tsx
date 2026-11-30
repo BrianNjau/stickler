@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
@@ -14,14 +14,26 @@ export const useSvgId = (prefix: string) => `${prefix}${useId().replace(/[^a-zA-
  */
 export function LiveGradient({ radius = 0, opacity = 1, style }: { radius?: number; opacity?: number; style?: StyleProp<ViewStyle> }) {
   const id = useSvgId('live');
+  // Measured, never "100%": on iOS a percentage-sized SVG keeps the size it was first drawn at, so a
+  // host that resizes after mounting (a modal settling its frame) showed half a gradient.
+  const [box, setBox] = useState({ w: 0, h: 0 });
   return (
-    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }, style]}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LiveGradientDef id={id} />
-        </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" rx={radius} ry={radius} fill={`url(#${id})`} opacity={opacity} />
-      </Svg>
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: 'hidden' }, style]}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setBox((b) => (Math.abs(b.w - width) < 0.5 && Math.abs(b.h - height) < 0.5 ? b : { w: width, h: height }));
+      }}
+    >
+      {box.w > 0 && box.h > 0 && (
+        <Svg key={`${Math.round(box.w)}x${Math.round(box.h)}`} width={box.w} height={box.h}>
+          <Defs>
+            <LiveGradientDef id={id} />
+          </Defs>
+          <Rect x={0} y={0} width={box.w} height={box.h} rx={radius} ry={radius} fill={`url(#${id})`} opacity={opacity} />
+        </Svg>
+      )}
     </View>
   );
 }
