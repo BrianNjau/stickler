@@ -1516,11 +1516,12 @@ export type Database = {
         Returns: Json
       }
       fn_neglected_skill: {
-        Args: { p_plan: string; p_user: string }
+        Args: { p_date?: string; p_plan: string; p_user: string }
         Returns: string
       }
       fn_open_crate: { Args: never; Returns: Json }
       fn_pace: { Args: { p_date?: string }; Returns: Json }
+      fn_park_tangent: { Args: { p_body: string; p_id?: string }; Returns: Json }
       fn_resume_round: {
         Args: { p_session: string }
         Returns: {
@@ -1581,6 +1582,17 @@ export type Database = {
           isSetofReturn: false
         }
       }
+      fn_split_task: {
+        Args: { p_parts: Json; p_task: string }
+        Returns: Database["public"]["Tables"]["tasks"]["Row"][]
+        SetofOptions: {
+          from: "*"
+          to: "tasks"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      fn_start_plan: { Args: { p_edits?: Json; p_plan: string }; Returns: Json }
       fn_streak: { Args: { p_user?: string }; Returns: number }
       fn_suggest_cuts: {
         Args: { p_date?: string }

@@ -1,19 +1,39 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { levelFromXp } from '@shared/types';
 
 import { useAccount } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
-import { loadDay, loadStats, loadToday, type PlayerStats, type TodayBlock } from '@/lib/plans';
-import { timeToMinutes } from '@/lib/time';
+import {
+  canSplit,
+  clearRejected,
+  currentBlock,
+  dayActions,
+  keys,
+  pendingXp,
+  queryClient,
+  startSession,
+  tasksOf,
+  useDay,
+  useLiveSession,
+  useStats,
+  useSync,
+  xpOf,
+  type DayBlock,
+  type DayTask,
+} from '@/lib/day';
+import { track } from '@/lib/events';
+import { addDays } from '@/lib/plans';
+import { nowIn, timeToMinutes } from '@/lib/time';
 import { Button, LevelUp, skillColors, space, type Priority } from '@/ui';
 
 import { todayCopy as copy } from './copy';
 import { dayPart, localIso, stripDays, weekdayName } from './days';
 import { DevBackendStatus } from './DevBackendStatus';
 import { parseTodayState, todayPreview, xpFor, type PreviewTask, type TodayState } from './preview';
+import { TaskSheet, type Capture } from './sheets';
 import { TodayView, type DayVM, type NextVM, type TodayTaskVM } from './TodayView';
 
 const greetingFor = (name: string | null) => copy.greetingNamed(copy.greeting[dayPart(new Date().getHours())], name);
@@ -87,136 +107,227 @@ function PreviewToday({ state, roundSeconds }: { state: TodayState; roundSeconds
               };
 
   return (
-    <>
-      <TodayView
-        greeting={greetingFor(state === 'populated' ? todayPreview.name : null)}
-        title={state === 'populated' ? todayPreview.title : null}
-        xp={state === 'populated' ? xp : 0}
-        streak={state === 'populated' ? todayPreview.streak : 0}
-        days={stripDays(today, todayPreview.restDays)}
-        selected={selected}
-        onSelect={setSelected}
-        day={day}
-        onToggle={toggle}
-        // ?roundSeconds=N passes through, so a round can end on camera without a 23-minute wait.
-        onStart={() => router.push({ pathname: '/session', params: roundSeconds ? { preview: '1', roundSeconds } : { preview: '1' } })}
-        onAdd={(title) => setTasks((ts) => [...ts, { id: `n${ts.length + 1}`, title, minutes: 15, priority: 'side', done: false, skill: 2 }])}
-        takeover={
-          levelUp && (
-            <LevelUp from={levelUp.from} to={levelUp.to} title={copy.levelUp} line={todayPreview.levelUpLine} onClose={() => setLevelUp(null)} />
-          )
-        }
-        footer={<DevTools current={state} />}
-      />
-    </>
+    <TodayView
+      greeting={greetingFor(state === 'populated' ? todayPreview.name : null)}
+      title={state === 'populated' ? todayPreview.title : null}
+      xp={state === 'populated' ? xp : 0}
+      streak={state === 'populated' ? todayPreview.streak : 0}
+      days={stripDays(today, todayPreview.restDays)}
+      selected={selected}
+      onSelect={setSelected}
+      day={day}
+      onToggle={toggle}
+      // ?roundSeconds=N passes through, so a round can end on camera without a 23-minute wait.
+      onStart={() => router.push({ pathname: '/session', params: roundSeconds ? { preview: '1', roundSeconds } : { preview: '1' } })}
+      captureBlock={todayPreview.next.title}
+      onCapture={(c) => {
+        if (c.kind === 'task') setTasks((ts) => [...ts, { id: `n${ts.length + 1}`, title: c.title, minutes: 15, priority: c.priority, done: false, skill: 2 }]);
+      }}
+      takeover={levelUp && <LevelUp from={levelUp.from} to={levelUp.to} title={copy.levelUp} line={todayPreview.levelUpLine} onClose={() => setLevelUp(null)} />}
+      footer={<DevTools current={state} />}
+    />
   );
 }
 
-// ── Live: the real day, read-only until WP3 wires ticking and the timer. ─────────────────────
-const priorityOf = (t: { priority: 'side' | 'main' | 'boss'; isRescue: boolean }): Priority => (t.isRescue ? 'rescue' : t.priority);
+// ── Live ───────────────────────────────────────────────────────────────────────────────────────
 
-function toTasks(blocks: TodayBlock[]): TodayTaskVM[] {
-  return blocks
-    .filter((b) => b.kind !== 'break')
-    .flatMap((b, bi) =>
-      b.tasks.map((t) => ({
-        id: t.id,
-        title: t.title,
-        priority: priorityOf(t),
-        minutes: t.estimateMinutes,
-        done: t.done,
-        xp: xpFor(priorityOf(t)),
-        color: skillColors[bi % skillColors.length]?.solid,
-      })),
-    );
+const shown = (t: DayTask): Priority => (t.isRescue ? 'rescue' : t.priority);
+
+/** Skill colours by the order skills first appear in the day, so a skill keeps its colour all day. */
+function toTasks(blocks: DayBlock[]): TodayTaskVM[] {
+  const skills: string[] = [];
+  return tasksOf(blocks).map((t) => {
+    const key = t.skill ?? t.blockId;
+    if (!skills.includes(key)) skills.push(key);
+    return {
+      id: t.id,
+      title: t.title,
+      priority: shown(t),
+      minutes: t.estimateMinutes,
+      done: t.done,
+      xp: xpOf(t),
+      color: skillColors[skills.indexOf(key) % skillColors.length]?.solid,
+    };
+  });
 }
 
-function nextBlock(blocks: TodayBlock[], roundMinutes: number, breakMinutes: number): NextVM | null {
-  const now = new Date().getHours() * 60 + new Date().getMinutes();
-  const b = blocks.find((x) => x.kind !== 'break' && timeToMinutes(x.end) > now);
-  if (!b) return null;
-  const length = timeToMinutes(b.end) - timeToMinutes(b.start);
-  return { start: b.start, title: b.title, rounds: Math.max(1, Math.round(length / (roundMinutes + breakMinutes))), roundMinutes };
-}
+type DayMode = 'past' | 'today' | 'tomorrow' | 'later';
 
 function LiveToday() {
   const { user } = useAuth();
+  const uid = user?.id ?? null;
   const { account } = useAccount();
-  const [today, setToday] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [blocks, setBlocks] = useState<TodayBlock[] | null | 'noPlan'>(null);
-  const [stats, setStats] = useState<PlayerStats>({ xp: 0, streak: 0 });
-  const [failed, setFailed] = useState(false);
+  const settings = account?.settings;
+  const zone = account?.profile.timezone ?? null;
 
-  const load = useCallback(
-    (date: string | null) => {
-      if (!user) return;
-      let live = true;
-      setFailed(false);
-      loadStats(user.id).then((s) => live && setStats(s), () => {});
-      const day = !date || date === today ? loadToday(user.id) : loadDay(user.id, date).then((b) => ({ kind: 'other' as const, blocks: b }));
-      day.then(
-        (d) => {
-          if (!live) return;
-          if ('kind' in d && d.kind === 'noPlan') return setBlocks('noPlan');
-          if (d.kind === 'day') {
-            setToday(d.localDate);
-            setSelected((s) => s ?? d.localDate);
-            return setBlocks(d.blocks);
-          }
-          setBlocks(d.blocks ?? []);
-        },
-        () => live && setFailed(true),
-      );
-      return () => {
-        live = false;
-      };
-    },
-    [user, today],
+  // Today's date comes from the server (fn_local_date), so the strip agrees with the user's zone.
+  const todayQ = useDay(uid, null);
+  const todayIso = todayQ.data?.kind === 'day' ? todayQ.data.localDate : localIso();
+  const [selected, setSelected] = useState<string | null>(null);
+  const date = selected ?? todayIso;
+  const mode: DayMode = date < todayIso ? 'past' : date === todayIso ? 'today' : date === addDays(todayIso, 1) ? 'tomorrow' : 'later';
+  const otherQ = useDay(mode === 'today' || mode === 'later' ? null : uid, date, { generate: mode === 'tomorrow' });
+  const q = mode === 'today' ? todayQ : otherQ;
+
+  const stats = useStats(uid);
+  const live = useLiveSession(uid);
+  const sync = useSync();
+  const [starting, setStarting] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
+  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
+
+  // Back on Today: refresh the day (a plan started a moment ago, a tick from another device).
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid) return;
+      void queryClient.invalidateQueries({ queryKey: keys.days(uid) });
+      void queryClient.invalidateQueries({ queryKey: keys.stats(uid) });
+      void queryClient.invalidateQueries({ queryKey: keys.live(uid) });
+    }, [uid]),
   );
 
-  // Reload on every visit, so a plan started a moment ago shows up immediately.
-  useFocusEffect(useCallback(() => load(selected), [load, selected]));
+  // A rejected write has already rolled back; say so once, briefly.
+  useEffect(() => {
+    if (!sync.rejected) return;
+    const id = setTimeout(clearRejected, 5000);
+    return () => clearTimeout(id);
+  }, [sync.rejected]);
 
-  const todayIso = today ?? localIso();
-  const settings = account?.settings;
+  const blocks = q.data?.kind === 'day' ? q.data.blocks : [];
+  const serverToday = todayQ.data?.kind === 'day' ? todayQ.data.blocks : [];
+  // The header moves the moment a box is ticked, offline included; the server total takes over on sync.
+  const xp = (stats.data?.xp ?? 0) + pendingXp(serverToday, sync.pending);
+
+  // Level-up: crossing a level boundary while the screen is up gets the takeover.
+  const level = levelFromXp(xp);
+  const lastLevel = useRef<number | null>(null);
+  useEffect(() => {
+    if (!stats.data) return;
+    const prev = lastLevel.current;
+    lastLevel.current = level;
+    if (prev == null || level <= prev) return;
+    const id = setTimeout(() => setLevelUp({ from: prev, to: level }), 900);
+    return () => clearTimeout(id);
+  }, [level, stats.data]);
+
+  const nowMinutes = timeToMinutes((zone && nowIn(zone)) || `${new Date().getHours()}:${new Date().getMinutes()}`);
+  const now = mode === 'today' ? currentBlock(blocks, nowMinutes) : null;
+  const target = mode === 'today' ? now : mode === 'tomorrow' ? currentBlock(blocks, -1) : null;
+  const allTasks = tasksOf(blocks);
+  const find = (id: string) => allTasks.find((t) => t.id === id);
+
+  const start = async () => {
+    if (live.data) return router.push({ pathname: '/session', params: { id: live.data.id } });
+    if (!now || starting) return;
+    setStarting(true);
+    setStartFailed(false);
+    try {
+      const id = await startSession(now.id);
+      track('block_started', { block_id: now.id });
+      void queryClient.invalidateQueries({ queryKey: keys.live(uid!) });
+      router.push({ pathname: '/session', params: { id } });
+    } catch {
+      setStartFailed(true);
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  const nextVm = (b: DayBlock | null): NextVM | null => {
+    if (!b) return null;
+    const length = timeToMinutes(b.end) - timeToMinutes(b.start);
+    const per = (settings?.round_minutes ?? 25) + (settings?.break_minutes ?? 3);
+    const rounds = Math.max(1, Math.ceil(length / per));
+    const roundMinutes = Math.max(5, Math.floor((length - (rounds - 1) * (settings?.break_minutes ?? 3)) / rounds));
+    return { start: b.start, title: b.title, rounds, roundMinutes, live: !!live.data, busy: starting };
+  };
+
   const backToToday = { label: copy.future('').action, onPress: () => setSelected(todayIso) };
-  const day: DayVM = failed
-    ? { kind: 'error', retry: () => load(selected) }
-    : blocks === null
-      ? { kind: 'loading' }
-      : blocks === 'noPlan'
-        ? { kind: 'empty', line: copy.noPlan.line, action: { label: copy.noPlan.action, onPress: () => router.push('/intake') } }
-        : (selected ?? todayIso) !== todayIso && blocks.length === 0
-          ? {
-              kind: 'empty',
-              line: ((selected ?? todayIso) < todayIso ? copy.past : copy.future)(weekdayName(selected ?? todayIso)).line,
-              action: backToToday,
-            }
-          : {
-              kind: 'day',
-              next: (selected ?? todayIso) === todayIso ? nextBlock(blocks, settings?.round_minutes ?? 25, settings?.break_minutes ?? 3) : null,
-              tasks: toTasks(blocks),
-              line: null,
-            };
+  const day: DayVM =
+    q.failed
+      ? { kind: 'error', retry: () => void q.refetch() }
+      : mode === 'later'
+        ? { kind: 'empty', line: copy.future(weekdayName(date)).line, action: backToToday }
+        : !q.data
+          ? { kind: 'loading' }
+          : q.data.kind === 'noPlan'
+            ? { kind: 'empty', line: copy.noPlan.line, action: { label: copy.noPlan.action, onPress: () => router.push('/intake') } }
+            : q.data.kind === 'none' || (mode === 'past' && blocks.length === 0)
+              ? { kind: 'empty', line: (mode === 'past' ? copy.past : copy.future)(weekdayName(date)).line, action: backToToday }
+              : { kind: 'day', next: mode === 'today' ? nextVm(now) : null, tasks: toTasks(blocks), line: null };
+
+  const editable = mode === 'today' || mode === 'tomorrow';
+  const notice = sync.rejected
+    ? copy.sync.rejected
+    : sync.waiting
+      ? copy.sync.waiting
+      : startFailed
+        ? copy.startFailed
+        : mode === 'past' && day.kind === 'day'
+          ? copy.readOnlyPast
+          : mode === 'tomorrow' && day.kind === 'day'
+            ? copy.tomorrowNote
+            : null;
+
+  const sheetTask = openTask ? find(openTask) : undefined;
 
   return (
     <TodayView
       greeting={greetingFor(account?.profile.display_name ?? null)}
       title={null}
-      xp={stats.xp}
-      streak={stats.streak}
+      xp={xp}
+      streak={stats.data?.streak ?? 0}
       days={stripDays(todayIso, settings?.rest_days ?? [0])}
-      selected={selected ?? todayIso}
-      onSelect={(d) => {
-        setSelected(d);
-        setBlocks(null);
-      }}
+      selected={date}
+      onSelect={setSelected}
       day={day}
+      notice={notice}
+      onToggle={
+        mode === 'today'
+          ? (id) => {
+              const t = find(id);
+              if (t) dayActions.toggle(t);
+            }
+          : undefined
+      }
+      onOpenTask={editable ? setOpenTask : undefined}
+      onDeleteTask={
+        editable
+          ? (id) => {
+              const t = find(id);
+              if (t) dayActions.remove(t);
+            }
+          : undefined
+      }
+      onStart={mode === 'today' && (now || live.data) ? start : undefined}
+      captureBlock={target?.title ?? null}
+      onCapture={
+        editable
+          ? (c: Capture) => {
+              if (c.kind === 'tangent') dayActions.park(c.body);
+              else if (target && uid) dayActions.add(uid, target, c.title, c.priority);
+            }
+          : undefined
+      }
+      takeover={
+        <>
+          <TaskSheet
+            task={sheetTask ? { id: sheetTask.id, title: sheetTask.title, priority: sheetTask.priority, done: sheetTask.done, canSplit: canSplit(sheetTask, allTasks) } : null}
+            onClose={() => setOpenTask(null)}
+            onRename={(title) => sheetTask && dayActions.edit(sheetTask, title)}
+            onPriority={(p) => sheetTask && dayActions.setPriority(sheetTask, p)}
+            onSplit={() => sheetTask && dayActions.split(sheetTask, copy.sheet.splitParts)}
+            onDelete={() => sheetTask && dayActions.remove(sheetTask)}
+          />
+          {levelUp && <LevelUp from={levelUp.from} to={levelUp.to} title={copy.levelUp} line={copy.levelUpLine(levelUp.to)} onClose={() => setLevelUp(null)} />}
+        </>
+      }
       footer={<DevTools current="live" />}
     />
   );
 }
+
 
 export function TodayScreen() {
   const { state, roundSeconds } = useLocalSearchParams<{ state?: string; roundSeconds?: string }>();

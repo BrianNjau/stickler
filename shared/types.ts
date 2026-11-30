@@ -81,6 +81,9 @@ export const RPC = {
   suggestCuts:      'fn_suggest_cuts',
   streak:           'fn_streak',
   checkBadges:      'fn_check_badges',
+  startPlan:        'fn_start_plan',
+  splitTask:        'fn_split_task',
+  parkTangent:      'fn_park_tangent',
 } as const;
 
 // ── local-only state (never leaves the device) ──────────────────────────────

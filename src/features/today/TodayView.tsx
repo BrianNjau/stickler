@@ -17,12 +17,10 @@ import {
   Screen,
   Segmented,
   SessionGlow,
-  Sheet,
   space,
   StatNumber,
   TaskCard,
   Text,
-  TextField,
   useTheme,
   type Priority,
   type StripDay,
@@ -30,6 +28,7 @@ import {
 import { Flame, Play } from '@/ui/icons';
 
 import { todayCopy as copy } from './copy';
+import { CaptureSheet, type Capture } from './sheets';
 import { TodaySkeleton } from './TodaySkeleton';
 
 export interface TodayTaskVM {
@@ -47,6 +46,10 @@ export interface NextVM {
   title: string;
   rounds: number | null;
   roundMinutes: number | null;
+  /** A session is already running for the user: the button returns to it. */
+  live?: boolean;
+  /** The start call is in flight. */
+  busy?: boolean;
 }
 
 export type DayVM =
@@ -64,12 +67,20 @@ export interface TodayViewProps {
   selected: string;
   onSelect: (date: string) => void;
   day: DayVM;
-  /** Absent: tasks are read-only (ticking arrives with WP3 on live data). */
+  /** Absent: tasks can't be ticked (the past, tomorrow). */
   onToggle?: (id: string) => void;
-  /** Absent: no start button (the live timer arrives with WP3). */
+  /** Long-press a task: open its sheet. Absent: tasks can't be edited (the past). */
+  onOpenTask?: (id: string) => void;
+  /** Swipe a task away. */
+  onDeleteTask?: (id: string) => void;
+  /** Absent: no start button. */
   onStart?: () => void;
   /** Absent: no FAB. */
-  onAdd?: (title: string) => void;
+  onCapture?: (c: Capture) => void;
+  /** Where the FAB's task goes; null means the FAB only parks tangents. */
+  captureBlock?: string | null;
+  /** One quiet line under the strip: sync state, or why this day is read-only. */
+  notice?: string | null;
   /** Rendered above everything (the level-up takeover). */
   takeover?: ReactNode;
   /** Rendered last in the scroll (dev tools). */
@@ -148,24 +159,10 @@ function NextHero({ next, done, total, onStart }: { next: NextVM | null; done: n
           )}
         </View>
       </View>
-      {next && onStart && <Button label={copy.start} variant="live" icon={Play} onPress={onStart} />}
+      {next && onStart && (
+        <Button label={next.live ? copy.live : next.busy ? copy.starting : copy.start} variant="live" icon={Play} loading={next.busy} onPress={onStart} />
+      )}
     </Card>
-  );
-}
-
-function AddSheet({ open, onClose, onAdd }: { open: boolean; onClose: () => void; onAdd: (title: string) => void }) {
-  const [title, setTitle] = useState('');
-  const add = () => {
-    if (!title.trim()) return;
-    onAdd(title.trim());
-    setTitle('');
-    onClose();
-  };
-  return (
-    <Sheet visible={open} title={copy.addTitle} onClose={onClose}>
-      <TextField label={copy.addLabel} value={title} onChangeText={setTitle} placeholder={copy.addPlaceholder} onSubmitEditing={add} />
-      <Button label={copy.addCta} onPress={add} disabled={!title.trim()} />
-    </Sheet>
   );
 }
 
@@ -175,7 +172,8 @@ function AddSheet({ open, onClose, onAdd }: { open: boolean; onClose: () => void
  * is something to say, and the FAB. Shared by the preview and the live day.
  */
 export function TodayView(props: TodayViewProps) {
-  const { greeting, title, xp, streak, days, selected, onSelect, day, onToggle, onStart, onAdd, takeover, footer } = props;
+  const { greeting, title, xp, streak, days, selected, onSelect, day, onToggle, onOpenTask, onDeleteTask, onStart, onCapture, captureBlock = null, notice, takeover, footer } =
+    props;
   const [show, setShow] = useState<'left' | 'done'>('left');
   const [adding, setAdding] = useState(false);
   // A task ticked under "Left" stays put for a beat, so its tick, float and burst are seen.
@@ -197,16 +195,21 @@ export function TodayView(props: TodayViewProps) {
 
   return (
     <Screen
-      clearFab={!!onAdd}
+      clearFab={!!onCapture}
       overlay={
         <>
-          {onAdd && day.kind === 'day' && <Fab label={copy.fab} onPress={() => setAdding(true)} />}
+          {onCapture && day.kind === 'day' && <Fab label={copy.fab} onPress={() => setAdding(true)} />}
           {takeover}
         </>
       }
     >
       <Header greeting={greeting} title={title} xp={xp} streak={streak} />
       <DayStrip days={days} selected={selected} onSelect={onSelect} />
+      {notice && (
+        <Text variant="small" color="ink2" accessibilityLiveRegion="polite">
+          {notice}
+        </Text>
+      )}
 
       {day.kind === 'loading' && <TodaySkeleton />}
       {day.kind === 'error' && <ErrorState hero message={copy.loadFailed.message} action={{ label: copy.loadFailed.action, onPress: day.retry }} />}
@@ -248,6 +251,8 @@ export function TodayView(props: TodayViewProps) {
                 xp={t.xp}
                 color={t.color}
                 onToggle={toggle ? () => toggle(t.id) : undefined}
+                onLongPress={onOpenTask ? () => onOpenTask(t.id) : undefined}
+                onDelete={onDeleteTask ? () => onDeleteTask(t.id) : undefined}
               />
             ))
           )}
@@ -258,7 +263,7 @@ export function TodayView(props: TodayViewProps) {
           {day.line}
         </MascotBubble>
       )}
-      {onAdd && <AddSheet open={adding} onClose={() => setAdding(false)} onAdd={onAdd} />}
+      {onCapture && <CaptureSheet open={adding} blockTitle={captureBlock} onClose={() => setAdding(false)} onCapture={onCapture} />}
       {footer}
     </Screen>
   );

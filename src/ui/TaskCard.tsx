@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View, type AccessibilityActionEvent } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Burst } from './Burst';
 import { haptic } from './haptics';
-import { Check } from './icons';
+import { Check, Trash } from './icons';
 import { useMotion } from './motion';
 import { PriorityPill, priorityLabel, type Priority } from './Pill';
 import { Text } from './Text';
@@ -22,6 +24,53 @@ export interface TaskCardProps {
   color?: string;
   /** Absent: a read-only card (no box), e.g. a day that can't be ticked from here yet. */
   onToggle?: () => void;
+  /** Long-press (and the VoiceOver "Edit" action): open the task's sheet. */
+  onLongPress?: () => void;
+  /** Swipe left past the threshold (and the VoiceOver "Delete" action). */
+  onDelete?: () => void;
+}
+
+const SWIPE_DELETE = 96;
+const SWIPE_VELOCITY = 900;
+
+/**
+ * Swipe-to-delete around a card. The finger is tracked on the UI thread; the snap back and the
+ * slide out are animated on the JS side through useMotion, so Reduce Motion simply jumps.
+ */
+function Swipeable({ onDelete, children }: { onDelete?: () => void; children: ReactNode }) {
+  const { theme } = useTheme();
+  const m = useMotion();
+  const x = useSharedValue(0);
+  const snapBack = () => x.set(m.spring(0));
+  const remove = () => {
+    haptic('press');
+    x.set(m.timing(-480, motion.press));
+    onDelete?.();
+  };
+  const pan = Gesture.Pan()
+    .enabled(!!onDelete)
+    .activeOffsetX([-16, 16])
+    .failOffsetY([-10, 10])
+    .onUpdate((e) => {
+      x.set(Math.min(0, e.translationX));
+    })
+    .onEnd((e) => {
+      if (e.translationX < -SWIPE_DELETE || e.velocityX < -SWIPE_VELOCITY) scheduleOnRN(remove);
+      else scheduleOnRN(snapBack);
+    });
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const reveal = useAnimatedStyle(() => ({ opacity: Math.min(1, -x.get() / SWIPE_DELETE) }));
+  if (!onDelete) return <>{children}</>;
+  return (
+    <View>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.trash, { backgroundColor: theme.snitch }, reveal]} pointerEvents="none">
+        <Trash size={20} color={theme.inkOn} />
+      </Animated.View>
+      <GestureDetector gesture={pan}>
+        <Animated.View style={slide}>{children}</Animated.View>
+      </GestureDetector>
+    </View>
+  );
 }
 
 /** "+20 XP" rises 44 px and fades. */
@@ -54,7 +103,7 @@ function XpFloat({ xp, onDone }: { xp: number; onDone: () => void }) {
  * 1 → 1.25 → 1, "+20 XP" floats up and fades, a light haptic. A boss adds a 12-piece burst and a
  * heavy haptic. Under Reduce Motion the box is simply ticked and "+20" appears in place.
  */
-export function TaskCard({ title, priority, minutes, done, xp, color, onToggle }: TaskCardProps) {
+export function TaskCard({ title, priority, minutes, done, xp, color, onToggle, onLongPress, onDelete }: TaskCardProps) {
   const { theme } = useTheme();
   const m = useMotion();
   const box = useSharedValue(1);
@@ -123,29 +172,62 @@ export function TaskCard({ title, priority, minutes, done, xp, color, onToggle }
     </Animated.View>
   );
 
+  // VoiceOver / TalkBack: every gesture has a named action.
+  const actions = [
+    ...(onLongPress ? [{ name: 'longpress', label: 'Edit task' }] : []),
+    ...(onDelete ? [{ name: 'delete', label: 'Delete task' }] : []),
+  ];
+  const onAction = (e: AccessibilityActionEvent) => {
+    if (e.nativeEvent.actionName === 'longpress') onLongPress?.();
+    if (e.nativeEvent.actionName === 'delete') onDelete?.();
+  };
+  const label = `${title}${minutesLabel}, ${priorityLabel(priority)} quest`;
+
   if (!onToggle) {
     return (
-      <View accessible accessibilityLabel={`${title}${minutesLabel}, ${priorityLabel(priority)} quest`}>
-        {body}
-      </View>
+      <Swipeable onDelete={onDelete}>
+        <Pressable
+          accessible
+          accessibilityLabel={label}
+          accessibilityActions={actions}
+          onAccessibilityAction={onAction}
+          disabled={!onLongPress}
+          onLongPress={onLongPress}
+        >
+          {body}
+        </Pressable>
+      </Swipeable>
     );
   }
 
   return (
-    <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: done }}
-      aria-checked={done}
-      accessibilityLabel={`${title}${minutesLabel}, ${priorityLabel(priority)} quest`}
-      onPressIn={() => press.set(m.timing(0.97, motion.press))}
-      onPressOut={() => press.set(m.spring(1))}
-      onPress={() => {
-        if (!done) haptic(priority === 'boss' ? 'bossDone' : 'taskDone');
-        onToggle();
-      }}
-    >
-      {body}
-    </Pressable>
+    <Swipeable onDelete={onDelete}>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: done }}
+        aria-checked={done}
+        accessibilityLabel={label}
+        accessibilityHint={onLongPress ? 'Long-press to edit' : undefined}
+        accessibilityActions={actions}
+        onAccessibilityAction={onAction}
+        onPressIn={() => press.set(m.timing(0.97, motion.press))}
+        onPressOut={() => press.set(m.spring(1))}
+        delayLongPress={450}
+        onLongPress={
+          onLongPress &&
+          (() => {
+            haptic('press');
+            onLongPress();
+          })
+        }
+        onPress={() => {
+          if (!done) haptic(priority === 'boss' ? 'bossDone' : 'taskDone');
+          onToggle();
+        }}
+      >
+        {body}
+      </Pressable>
+    </Swipeable>
   );
 }
 
@@ -160,6 +242,7 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     minHeight: size.hit + space.md,
   },
+  trash: { borderRadius: radius.panel, alignItems: 'flex-end', justifyContent: 'center', paddingHorizontal: space.xl },
   boxSlot: { width: 30, height: 30, alignItems: 'center', justifyContent: 'center' },
   box: { width: 26, height: 26, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: space.xs },

@@ -6,7 +6,7 @@ import { levelFromXp, xpForLevel } from '@shared/types';
 
 import { useAccount } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
-import { loadStats, type PlayerStats } from '@/lib/plans';
+import { fetchStats as loadStats, type PlayerStats } from '@/lib/day';
 import { Card, EmptyState, ErrorState, radius, Ring, Screen, ScreenHeader, size, Skeleton, space, StatNumber, Text, useTheme } from '@/ui';
 import { Settings } from '@/ui/icons';
 

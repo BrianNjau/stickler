@@ -29,6 +29,7 @@ import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
 
 import { sessionCopy as copy } from './copy';
 import { sessionPreview as P } from './preview';
+import { SessionReady } from './SessionReady';
 
 const RING = 268;
 const GLOW = 380;
@@ -276,16 +277,16 @@ function SessionBody({ demoSeconds }: { demoSeconds: number | null }) {
  * ?roundSeconds=N for a short round (to see a round end without waiting 23 minutes).
  */
 export function SessionScreen() {
-  const { preview, roundSeconds } = useLocalSearchParams<{ preview?: string; roundSeconds?: string }>();
+  const { preview, roundSeconds, id } = useLocalSearchParams<{ preview?: string; roundSeconds?: string; id?: string }>();
   const demo = Number(roundSeconds);
   useEffect(() => {
-    if (!preview) router.replace('/focus');
-  }, [preview]);
-  if (!preview) return null;
+    if (!preview && !id) router.replace('/focus');
+  }, [preview, id]);
+  if (!preview && !id) return null;
   return (
     <ThemeOverride dark>
       <StatusBar style="light" />
-      <SessionBody demoSeconds={Number.isFinite(demo) && demo > 0 ? demo : null} />
+      {id && !preview ? <SessionReady id={id} /> : <SessionBody demoSeconds={Number.isFinite(demo) && demo > 0 ? demo : null} />}
     </ThemeOverride>
   );
 }

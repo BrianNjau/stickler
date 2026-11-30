@@ -205,7 +205,7 @@ function ReviewBody({ draft, original, uid }: { draft: PlanDraft; original: Plan
     if (blocking) return;
     setBusy(true);
     setError(null);
-    const r = await commitDraft(draft, original, uid);
+    const r = await commitDraft(draft, original);
     setBusy(false);
     if (!r.ok) return setError(r.message);
     reset();

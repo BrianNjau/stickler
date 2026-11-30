@@ -22,6 +22,10 @@ export const sessionCopy = {
   doneTitle: 'Block done',
   doneBody: (rounds: number) => `${rounds} rounds, all of them yours.`,
   doneCta: 'Back to today',
+  ready: 'Ready',
+  minuteRounds: 'minute rounds',
+  readyNote: (start: string, end: string) => `${start}–${end}. Session logged; the clock starts here in the next update.`,
+  loadFailed: { message: 'This session didn’t load. Your connection dropped on the way.', action: 'Try again' },
   idle: { line: 'Nothing is running. Start a block from Today and its timer runs here.', action: 'Go to today' },
   devPreview: 'Preview a session (dev)',
 } as const;
