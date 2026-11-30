@@ -53,6 +53,8 @@ export interface BlockResult {
   dayComplete: boolean;
   /** True until the server has answered (offline: an estimate). */
   estimate: boolean;
+  /** A sprint ended (the block stays open): the task it was for. */
+  sprint?: { task: string } | null;
 }
 
 export interface LocalState {

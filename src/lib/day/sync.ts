@@ -88,6 +88,10 @@ async function execute(o: QueuedOp): Promise<void> {
       return check(await supabase.rpc(RPC.splitTask, { p_task: o.taskId, p_parts: o.parts }));
     case 'park':
       return check(await supabase.rpc(RPC.parkTangent, { p_id: o.id, p_body: o.body }));
+    case 'defer':
+      return check(await supabase.rpc(RPC.deferTasks, { p_tasks: o.taskIds }));
+    case 'closeDay':
+      return check(await supabase.rpc(RPC.closeDay, { p_date: o.date }));
   }
 }
 
@@ -189,10 +193,12 @@ export function useDay(uid: string | null, date: string | null, opts: { generate
     initialDataUpdatedAt: 0, // the device copy is shown at once and refreshed straight away
   });
   const { pending } = useSync();
-  const data = useMemo<DayData | undefined>(
-    () => (q.data?.kind === 'day' ? { ...q.data, blocks: applyQueued(q.data.blocks, pending) } : q.data),
-    [q.data, pending],
-  );
+  const data = useMemo<DayData | undefined>(() => {
+    if (q.data?.kind !== 'day') return q.data;
+    const localDate = q.data.localDate;
+    const closing = pending.some((o) => o.op === 'closeDay' && o.date === localDate);
+    return { ...q.data, blocks: applyQueued(q.data.blocks, pending), closed: !!q.data.closed || closing };
+  }, [q.data, pending]);
   return { data, failed: q.isError && !q.data, refetch: q.refetch };
 }
 
@@ -238,5 +244,13 @@ export const dayActions = {
   },
   park(body: string) {
     outbox.enqueue('rpc', { op: 'park', id: newId(), body: body.trim() }, { fn: RPC.parkTangent });
+  },
+  /** Move unfinished tasks to the next working day (they land in it, ahead of the rotation). */
+  defer(taskIds: readonly string[]) {
+    if (taskIds.length) outbox.enqueue('rpc', { op: 'defer', taskIds: [...taskIds] }, { fn: RPC.deferTasks });
+  },
+  /** "Call it a day": the day is closed; nothing is taken and the app goes quiet. */
+  closeDay(date: string) {
+    outbox.enqueue('rpc', { op: 'closeDay', date }, { fn: RPC.closeDay });
   },
 };

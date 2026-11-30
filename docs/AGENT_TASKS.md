@@ -157,17 +157,28 @@ exactly once.
 ---
 
 ## WP8 — Pace keeper, catch-up and end-of-day (1–2 days)
-- Client polls `fn_pace` every 60 s while the app is open, and on foreground.
-- `behind >= 3` → Snitch banner with the pace bar and a 20-minute recovery sprint that picks the
-  highest-priority unfinished task.
-- Local notifications: block start (2 min before), round end, "behind pace" (max 2/day),
-  end-of-day sweep at 20:00 local if anything is unfinished.
-- Sweep sheet: top three unfinished tasks, a 15-minute sprint, or "call it a day" without guilt.
+- **Pace is computed on the client** from the day already loaded (`src/lib/pace/model.ts`, the same
+  sum as `fn_pace`). `fn_pace` is **not polled**: it is a cross-check, called only on app
+  foreground, on block (or sprint) start and end, and on task completion. *(Changed in WP8: the
+  original 60-second poll burned battery and calls for a number that barely moves.)*
+- `behind >= 3` → Snitch banner (Nimbus when the Snitch is off) with the pace bar and a 20-minute
+  recovery sprint on the highest-priority unfinished task. One tap starts it as a **real session**
+  through the WP3b engine (`fn_start_session` with `p_minutes` / `p_task`), not a separate timer.
+- Local notifications, planned ahead so they fire with the app closed:
+  - "behind pace": at most 2 a day, edge-triggered (a second only after catching back up), and only
+    inside the workday window;
+  - end-of-day sweep: exactly one, 30 minutes after the user's workday ends, capped at 21:00 local;
+  - nothing on a rest day, nothing once the day is complete or called, nothing with notifications off.
+  - Round-end alerts are WP3b's. **Block-start reminders were dropped**: on an abandoned day they would
+    be a stream, which this package exists to prevent.
+- Sweep sheet: top three unfinished tasks, a 15-minute sprint (a real session), "move to tomorrow"
+  (each, or all; they land in the next working day ahead of the rotation: `fn_defer_tasks`), or
+  "call it a day" (`fn_close_day`) without guilt and without penalty.
 - Server-side backup nudge (P3): pg_cron hourly → Edge Function → Expo Push for users who have not
   opened the app and are behind. Only build this after retention data says it is needed.
 
 **Done when:** a deliberately abandoned day produces exactly one catch-up nudge and one sweep, never
-a stream of them.
+a stream of them, and a rest day produces none (`tests/unit/pace.test.ts` simulates both).
 
 ---
 

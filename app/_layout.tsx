@@ -29,6 +29,7 @@ import { loadAccount, useAccount } from '@/lib/account';
 import { startAuth, takePendingRoute, useAuth } from '@/lib/auth';
 import { queryClient, useOutboxUser } from '@/lib/day';
 import { useIntroSeen } from '@/lib/firstRun';
+import { PaceKeeper } from '@/lib/pace';
 import { useSoundsOn } from '@/lib/prefs';
 import { useSessionEngine } from '@/lib/session';
 import { MascotPrefsProvider, palette, setSoundsEnabled, ThemeProvider, type, useReducedMotion } from '@/ui';
@@ -131,6 +132,8 @@ export default function RootLayout() {
             )}
             {/* The session's questions (pre-flight, check-in, receipt, attention, snap-out), over any screen. */}
             {status === 'ready' && <SessionLayer />}
+            {/* WP8: pace computed on the device; behind-pace and sweep notices planned ahead. */}
+            {status === 'ready' && <PaceKeeper uid={uid} />}
             {/* Level-ups and trophies the server recorded, each shown once. */}
             {status === 'ready' && <CelebrationLayer />}
             {!splashDone && <BrandSplash ready={status !== 'loading'} onDone={endSplash} />}

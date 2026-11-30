@@ -28,6 +28,7 @@ export const toSnapshot = (r: SessionRow): SessionSnapshot => ({
   driftCount: r.drift_count,
   suspicion: r.suspicion,
   preflightPassed: r.preflight_passed,
+  sprintTaskId: r.sprint_task,
 });
 
 const toBlock = (b: { id: string; title: string; intent: string | null; kind: string; skill: string | null; start_local: string; end_local: string }): SessionBlock => ({
@@ -87,6 +88,7 @@ export async function executeSessionOp(o: SessionOp): Promise<void> {
           p_id: o.id,
           p_at: iso(o.at),
           ...(o.intent ? { p_intent: o.intent } : {}),
+          ...(o.sprintTask ? { p_minutes: o.minutes, p_task: o.sprintTask } : {}),
         }),
       );
     case 'sessionEndRound':

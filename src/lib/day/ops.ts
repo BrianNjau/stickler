@@ -51,7 +51,11 @@ export type DayOp =
   | { op: 'delete'; taskId: string; wasDone: boolean }
   /** parts[1].id is the task's own id: the original row becomes the middle part. */
   | { op: 'split'; taskId: string; parts: [SplitPart, SplitPart, SplitPart] }
-  | { op: 'park'; id: string; body: string };
+  | { op: 'park'; id: string; body: string }
+  /** The sweep's "move to tomorrow": the tasks leave this day (fn_defer_tasks lands them in the next). */
+  | { op: 'defer'; taskIds: string[] }
+  /** The sweep's "call it a day" (fn_close_day). No XP moves, nothing is penalised. */
+  | { op: 'closeDay'; date: string };
 
 const mapTasks = (blocks: DayBlock[], f: (t: DayTask, b: DayBlock) => DayTask[]): DayBlock[] =>
   blocks.map((b) => ({ ...b, tasks: b.tasks.flatMap((t) => f(t, b)) }));
@@ -111,7 +115,10 @@ export function applyOp(blocks: DayBlock[], o: DayOp): DayBlock[] {
         });
         return [part(a, 0), part(mid, 1), part(c, 2)];
       });
+    case 'defer':
+      return mapTasks(blocks, (t) => (o.taskIds.includes(t.id) && !t.done ? [] : [t]));
     case 'park':
+    case 'closeDay':
       return blocks;
   }
 }

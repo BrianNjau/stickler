@@ -395,6 +395,7 @@ export type Database = {
           round_index: number
           round_minutes: number
           rounds_planned: number
+          sprint_task: string | null
           started_at: string
           state: Database["public"]["Enums"]["session_state"]
           suspicion: number
@@ -416,6 +417,7 @@ export type Database = {
           round_index?: number
           round_minutes?: number
           rounds_planned?: number
+          sprint_task?: string | null
           started_at?: string
           state?: Database["public"]["Enums"]["session_state"]
           suspicion?: number
@@ -437,6 +439,7 @@ export type Database = {
           round_index?: number
           round_minutes?: number
           rounds_planned?: number
+          sprint_task?: string | null
           started_at?: string
           state?: Database["public"]["Enums"]["session_state"]
           suspicion?: number
@@ -449,6 +452,13 @@ export type Database = {
             columns: ["block_id"]
             isOneToOne: false
             referencedRelation: "blocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "focus_sessions_sprint_task_fkey"
+            columns: ["sprint_task"]
+            isOneToOne: false
+            referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
         ]
@@ -1077,8 +1087,10 @@ export type Database = {
         Row: {
           actual_minutes: number | null
           block_id: string
+          carried_from: string | null
           completed_at: string | null
           created_at: string
+          deferred_to: string | null
           estimate_minutes: number | null
           id: string
           is_rescue: boolean
@@ -1094,8 +1106,10 @@ export type Database = {
         Insert: {
           actual_minutes?: number | null
           block_id: string
+          carried_from?: string | null
           completed_at?: string | null
           created_at?: string
+          deferred_to?: string | null
           estimate_minutes?: number | null
           id?: string
           is_rescue?: boolean
@@ -1111,8 +1125,10 @@ export type Database = {
         Update: {
           actual_minutes?: number | null
           block_id?: string
+          carried_from?: string | null
           completed_at?: string | null
           created_at?: string
+          deferred_to?: string | null
           estimate_minutes?: number | null
           id?: string
           is_rescue?: boolean
@@ -1131,6 +1147,13 @@ export type Database = {
             columns: ["block_id"]
             isOneToOne: false
             referencedRelation: "blocks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tasks_carried_from_fkey"
+            columns: ["carried_from"]
+            isOneToOne: false
+            referencedRelation: "tasks"
             referencedColumns: ["id"]
           },
           {
@@ -1445,7 +1468,12 @@ export type Database = {
       _can_see_line: { Args: { p: string }; Returns: boolean }
       _ensure_stats: { Args: { p_user: string }; Returns: undefined }
       _focus_minutes: { Args: { p_user: string }; Returns: number }
+      _land_deferred: { Args: { p_day: string }; Returns: number }
       _max_combo: { Args: { p_user: string }; Returns: number }
+      _next_working_day: {
+        Args: { p_date: string; p_user: string }
+        Returns: string
+      }
       _owns_block: { Args: { p: string }; Returns: boolean }
       _owns_day: { Args: { p: string }; Returns: boolean }
       _owns_goal: { Args: { p: string }; Returns: boolean }
@@ -1482,12 +1510,14 @@ export type Database = {
       }
       fn_autocomplete_stages: { Args: { p_user?: string }; Returns: number }
       fn_check_badges: { Args: { p_user?: string }; Returns: string[] }
+      fn_close_day: { Args: { p_date?: string }; Returns: Json }
       fn_complete_block: { Args: { p_block: string }; Returns: Json }
       fn_complete_milestone: { Args: { p_milestone: string }; Returns: Json }
       fn_complete_task: {
         Args: { p_actual_minutes?: number; p_task: string }
         Returns: Json
       }
+      fn_defer_tasks: { Args: { p_tasks: string[] }; Returns: Json }
       fn_end_round: {
         Args: { p_round?: number; p_session: string }
         Returns: {
@@ -1505,6 +1535,7 @@ export type Database = {
           round_index: number
           round_minutes: number
           rounds_planned: number
+          sprint_task: string | null
           started_at: string
           state: Database["public"]["Enums"]["session_state"]
           suspicion: number
@@ -1590,6 +1621,7 @@ export type Database = {
           round_index: number
           round_minutes: number
           rounds_planned: number
+          sprint_task: string | null
           started_at: string
           state: Database["public"]["Enums"]["session_state"]
           suspicion: number
@@ -1622,6 +1654,7 @@ export type Database = {
           round_index: number
           round_minutes: number
           rounds_planned: number
+          sprint_task: string | null
           started_at: string
           state: Database["public"]["Enums"]["session_state"]
           suspicion: number
@@ -1641,8 +1674,10 @@ export type Database = {
         Returns: {
           actual_minutes: number | null
           block_id: string
+          carried_from: string | null
           completed_at: string | null
           created_at: string
+          deferred_to: string | null
           estimate_minutes: number | null
           id: string
           is_rescue: boolean
@@ -1669,8 +1704,10 @@ export type Database = {
           p_block: string
           p_id?: string
           p_intent?: string
+          p_minutes?: number
           p_preflight?: boolean
           p_skipped?: boolean
+          p_task?: string
         }
         Returns: {
           away_ms: number
@@ -1687,6 +1724,7 @@ export type Database = {
           round_index: number
           round_minutes: number
           rounds_planned: number
+          sprint_task: string | null
           started_at: string
           state: Database["public"]["Enums"]["session_state"]
           suspicion: number
@@ -1717,6 +1755,7 @@ export type Database = {
           round_index: number
           round_minutes: number
           rounds_planned: number
+          sprint_task: string | null
           started_at: string
           state: Database["public"]["Enums"]["session_state"]
           suspicion: number

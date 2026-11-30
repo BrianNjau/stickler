@@ -112,7 +112,8 @@ export function tick(): void {
   //    confessed on return still counts against it).
   const after = currentSession();
   if (after && after.state === 'completed' && !st.local.away && !(st.prompt && st.prompt.kind !== 'attention') && !blockCompleteQueuedOrDone(after)) {
-    finishBlockFor(after);
+    if (after.sprintTaskId) finishSprintFor(after);
+    else finishBlockFor(after);
   }
 
   // 4. The attention check times out after 45 seconds.
@@ -161,6 +162,18 @@ function finishBlockFor(s: SessionSnapshot) {
   // Until the server answers (or while offline): an honest estimate, marked as one.
   session.setResult({ blockId: s.blockId, xp: 50, clean: s.driftCount === 0, combo: 0, multiplier: 1, dayComplete: false, estimate: true });
   session.patchLocal({ trip: null, sprint: null, nextCheckAt: null });
+}
+
+/**
+ * A sprint's one round is done. The block stays open (a sprint is twenty minutes on one task, not
+ * the block): the round's XP is already the server's (fn_end_round), and the task is the user's to
+ * tick.
+ */
+function finishSprintFor(s: SessionSnapshot) {
+  session.patchLocal({ finished: [s.id, ...session.get().local.finished].slice(0, 20), trip: null, sprint: null, nextCheckAt: null });
+  track('sprint_completed', { session_id: s.id, clean: s.driftCount === 0 });
+  const task = session.get().block?.intent ?? '';
+  session.setResult({ blockId: s.blockId, xp: 15, clean: s.driftCount === 0, combo: 0, multiplier: 1, dayComplete: false, estimate: false, sprint: { task } });
 }
 
 // ── leaving and coming back ───────────────────────────────────────────────────────────────────
@@ -227,6 +240,23 @@ export const sessionActions = {
     enqueue({ op: 'sessionStart', id, blockId: block.id, at, rounds: plan.rounds, minutes: plan.minutes, preflight: o.preflight, skipped: o.skipped, intent: o.intent });
     track('block_started', { block_id: block.id, preflight: o.preflight, skipped: o.skipped });
     if (o.skipped) track('preflight_skipped', { block_id: block.id });
+    void ensureNotificationPermission().then(() => tick());
+    tick();
+  },
+
+  /**
+   * A sprint as a real session: one round of `minutes` on one task (the recovery sprint, the
+   * sweep's last push). No pre-flight: one tap starts it. Same clock, alerts and drift guard.
+   */
+  startSprint(block: SessionBlock, task: { id: string; title: string }, minutes: number, source: 'recovery' | 'sweep') {
+    const id = newId();
+    const at = serverNow();
+    session.setBlock({ ...block, intent: task.title });
+    session.setResult(null);
+    session.patchLocal({ trip: null, sprint: null, urge: null, away: null, nextCheckAt: at + attentionGap() });
+    session.prompt(null);
+    enqueue({ op: 'sessionStart', id, blockId: block.id, at, rounds: 1, minutes, preflight: false, skipped: false, intent: task.title, sprintTask: task.id });
+    track('block_started', { block_id: block.id, sprint: source, minutes });
     void ensureNotificationPermission().then(() => tick());
     tick();
   },
