@@ -40,6 +40,7 @@ const session = (over: Partial<SessionSnapshot> = {}): SessionSnapshot => ({
   driftCount: 0,
   suspicion: 0,
   preflightPassed: true,
+  sprintTaskId: null,
   ...over,
 });
 
@@ -142,6 +143,16 @@ test('a round completed offline shows as done before the server has heard, and p
   assert.deepEqual(applySessionOps(server, [], BREAK), { ...offline, suspicion: server.suspicion });
   // A replayed start does not reset a session the server already has.
   assert.equal(applySessionOps(server, [ops[0]!], BREAK)!.roundIndex, 2);
+});
+
+test('a recovery sprint is a real session: one 20-minute round, tied to its task, ending once', () => {
+  const start: SessionOp = { op: 'sessionStart', id: 's9', blockId: 'b1', at: T0, rounds: 1, minutes: 20, preflight: false, skipped: false, intent: 'Task t5', sprintTask: 't5' };
+  const s = applySessionOps(null, [start], BREAK)!;
+  assert.equal(s.sprintTaskId, 't5');
+  assert.equal(s.roundsPlanned, 1);
+  assert.equal(readClock(s, at(5), BREAK).remainingMs, 15 * MIN);
+  assert.deepEqual(timeline(s, at(5), BREAK).map((e) => [e.kind, (e.at - T0) / MIN]), [['blockEnd', 20]], 'one alert, when the sprint ends');
+  assert.equal(project(s, at(21), BREAK).state, 'completed', 'no break, no second round');
 });
 
 test('drifts and receipts move suspicion; the Snitch is driven by what happened, not a timer', () => {

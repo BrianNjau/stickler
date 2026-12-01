@@ -20,6 +20,7 @@ import {
   type DayBlock,
   type DayTask,
 } from '@/lib/day';
+import { usePaceView } from '@/lib/pace';
 import { addDays } from '@/lib/plans';
 import { levelProgress, usePlayer } from '@/lib/progress';
 import { sessionActions, useSessionView } from '@/lib/session';
@@ -29,6 +30,7 @@ import { Button, LevelUp, skillColors, space, type Priority } from '@/ui';
 import { todayCopy as copy } from './copy';
 import { dayPart, localIso, stripDays, weekdayName } from './days';
 import { DevBackendStatus } from './DevBackendStatus';
+import { CatchUpBanner, SweepSheet } from './Pace';
 import { parseTodayState, todayPreview, xpFor, type PreviewTask, type TodayState } from './preview';
 import { TaskSheet, type Capture } from './sheets';
 import { TodayView, type DayVM, type NextVM, type TodayTaskVM } from './TodayView';
@@ -172,6 +174,9 @@ function LiveToday() {
   const { live } = useSessionView();
   const sync = useSync();
   const [openTask, setOpenTask] = useState<string | null>(null);
+  // WP8: the pace banner and the sweep, on today only (computed here from the loaded day).
+  const paceUi = usePaceView(uid, mode === 'today' ? todayQ.data : undefined, { live });
+  const [sweepLine, setSweepLine] = useState<string | null>(null);
   // Back on Today: refresh the day (a plan started a moment ago, a tick from another device).
   useFocusEffect(
     useCallback(() => {
@@ -228,7 +233,7 @@ function LiveToday() {
             ? { kind: 'empty', line: copy.noPlan.line, action: { label: copy.noPlan.action, onPress: () => router.push('/intake') } }
             : q.data.kind === 'none' || (mode === 'past' && blocks.length === 0)
               ? { kind: 'empty', line: (mode === 'past' ? copy.past : copy.future)(weekdayName(date)).line, action: backToToday }
-              : { kind: 'day', next: mode === 'today' ? nextVm(now) : null, tasks: toTasks(blocks), line: null };
+              : { kind: 'day', next: mode === 'today' ? nextVm(now) : null, tasks: toTasks(blocks), line: mode === 'today' ? sweepLine : null };
 
   const editable = mode === 'today' || mode === 'tomorrow';
   const notice = sync.rejected
@@ -283,8 +288,10 @@ function LiveToday() {
             }
           : undefined
       }
+      banner={paceUi?.behind ? <CatchUpBanner ui={paceUi} /> : null}
       takeover={
         <>
+          {paceUi && <SweepSheet ui={paceUi} date={todayIso} onDone={setSweepLine} />}
           <TaskSheet
             task={sheetTask ? { id: sheetTask.id, title: sheetTask.title, priority: sheetTask.priority, done: sheetTask.done, canSplit: canSplit(sheetTask, allTasks) } : null}
             onClose={() => setOpenTask(null)}

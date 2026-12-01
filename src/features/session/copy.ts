@@ -29,6 +29,8 @@ export const sessionCopy = {
   tunnelHint: 'Just this block, the parking lot and the way out.',
   finish: 'Finish now',
   stop: 'Stop without finishing',
+  endSprint: 'End the sprint early',
+  sprintLabel: (minutes: number) => `Sprint · ${minutes} min · one task`,
   allDone: 'Every task in this block is ticked. Finish now, or keep going on the mission.',
   tasks: 'In this block',
   noTasks: 'Nothing listed for this block. Work on the mission.',
@@ -51,6 +53,9 @@ export const sessionCopy = {
     day: 'That was the whole day. +100 XP and three tokens.',
     cta: 'Back to today',
     tick: 'Tick off your loot on Today.',
+    sprintTitle: 'Sprint done',
+    sprintClean: 'Not a single drift. That is how days get rescued.',
+    sprintTick: 'Finished it? Tick it on Today. Not quite? It’s still on the list.',
   },
 
   sprint: (step: string) => `Sprint: ${step}. Just this. Nothing else.`,

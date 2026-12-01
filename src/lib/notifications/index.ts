@@ -95,3 +95,70 @@ async function replace(alerts: readonly SessionAlert[], prefs: AlertPrefs) {
   }
   kv.setJSON(IDS_KEY, ids);
 }
+
+// ── the day's notices: behind pace and the sweep (WP8) ──────────────────────────────────────────
+
+const DAY_CHANNEL = 'day';
+const DAY_KEY = 'stickler.notifications.day';
+
+export interface DayNotice {
+  /** Stable per day and slot (src/lib/pace/model.ts): scheduling again replaces, never adds. */
+  id: string;
+  kind: 'nudge' | 'sweep';
+  at: number;
+  date: string;
+}
+
+let dayChain: Promise<void> = Promise.resolve();
+let dayChannel = false;
+
+/**
+ * Make the scheduled day notices exactly `notices`: everything else of ours is cancelled, and each
+ * one is (re)scheduled under its own identifier, so the OS never holds two copies of a slot.
+ */
+export function scheduleDayNotices(notices: readonly DayNotice[], prefs: AlertPrefs): Promise<void> {
+  dayChain = dayChain.then(() => replaceDay(notices, prefs)).catch(() => {});
+  return dayChain;
+}
+
+async function replaceDay(notices: readonly DayNotice[], prefs: AlertPrefs) {
+  if (!supported) return;
+  configure();
+  if (Platform.OS === 'android' && !dayChannel) {
+    dayChannel = true;
+    await Notifications.setNotificationChannelAsync(DAY_CHANNEL, { name: copy.dayChannel, importance: AndroidImportance.DEFAULT }).catch(() => {});
+  }
+  const before = kv.getJSON<{ id: string; at: number }[]>(DAY_KEY) ?? [];
+  const want = prefs.notificationsOn ? notices.filter((n) => n.at > Date.now() + 1000) : [];
+  // Cancel what is no longer wanted, or wanted at a different time.
+  for (const old of before) {
+    if (!want.some((n) => n.id === old.id && n.at === old.at)) await Notifications.cancelScheduledNotificationAsync(old.id).catch(() => {});
+  }
+  const perm = want.length ? await Notifications.getPermissionsAsync().catch(() => null) : null;
+  const kept: { id: string; at: number }[] = [];
+  for (const n of want) {
+    if (before.some((o) => o.id === n.id && o.at === n.at)) {
+      kept.push({ id: n.id, at: n.at });
+      continue;
+    }
+    if (!perm?.granted) continue;
+    const text = n.kind === 'nudge' ? copy.nudge(prefs.snitchIntensity > 0) : copy.sweep();
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: n.id,
+        content: { title: text.title, body: text.body, sound: 'default', data: { kind: n.kind, date: n.date } },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(n.at), channelId: DAY_CHANNEL },
+      });
+      kept.push({ id: n.id, at: n.at });
+    } catch {
+      // One that can't be scheduled never blocks the other.
+    }
+  }
+  kv.setJSON(DAY_KEY, kept);
+}
+
+/** A tap on a day notice: what it was for. Null for anything else. */
+export function dayNoticeKind(data: unknown): 'nudge' | 'sweep' | null {
+  const k = data && typeof data === 'object' ? (data as { kind?: unknown }).kind : null;
+  return k === 'nudge' || k === 'sweep' ? k : null;
+}

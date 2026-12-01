@@ -23,4 +23,15 @@ export const notificationCopy = {
         };
     }
   },
+
+  /** The day's two kinds: behind pace (at most two a day) and the end-of-day sweep (one). */
+  dayChannel: 'Pace and end of day',
+  nudge(snitch: boolean): { title: string; body: string } {
+    return snitch
+      ? { title: 'Behind pace by about three', body: 'The paperwork says you’re behind. Twenty minutes on the most important task fixes the paperwork.' }
+      : { title: 'A little behind today', body: 'No drama. One 20-minute sprint on the most important task and the day is back on track.' };
+  },
+  sweep(): { title: string; body: string } {
+    return { title: 'The day’s closing', body: 'One last 15 minutes, move the rest to tomorrow, or call it a day. All three are fine.' };
+  },
 };

@@ -59,4 +59,37 @@ export const todayCopy = {
   past: (weekday: string) => ({ line: `${weekday} is done and filed. Today is the one you can still change.`, action: 'Back to today' }),
   loadFailed: { message: 'Today didn’t load. Your connection dropped on the way.', action: 'Try again' },
   levelUp: 'Level up',
+
+  // WP8: the pace keeper. The Snitch mocks the paperwork; Nimbus is kind. Neither scolds.
+  catchUp: {
+    snitch: {
+      title: (behind: number) => `Behind pace by about ${behind} task${behind === 1 ? '' : 's'}.`,
+      body: (time: string, expected: number, total: number, done: number) =>
+        `It’s ${time}. The schedule says ${expected} of ${total} by now; the file says ${done}. Not a disaster. Twenty minutes on the next task usually fixes the file.`,
+    },
+    nimbus: {
+      title: (behind: number) => `A little behind: about ${behind}.`,
+      body: (time: string, expected: number, total: number, done: number) =>
+        `It’s ${time}: ${done} of ${total} done, and about ${expected} would be on pace. One small sprint and we’re back on track.`,
+    },
+    next: 'Next up',
+    sprint: 'Run a 20-minute recovery sprint',
+    snooze: 'Not now (1 hour)',
+    pace: 'Pace',
+    paceLine: (done: number, expected: number) => `${done}% vs ${expected}% expected`,
+    paceLabel: (done: number, expected: number) => `Pace: ${done}% done, ${expected}% expected by now`,
+  },
+  sweep: {
+    title: 'The day’s closing',
+    line: (n: number) =>
+      `${n} unfinished today. Not a crisis. Pick one for 15 minutes, move what’s left to tomorrow, or call it a day. All three are fine.`,
+    sprint: '15 min',
+    sprintLabel: (task: string) => `Fifteen-minute sprint on ${task}`,
+    tomorrow: 'Tomorrow',
+    tomorrowLabel: (task: string) => `Move ${task} to tomorrow`,
+    moveAll: (n: number) => `Move all ${n} to tomorrow`,
+    callIt: 'Call it a day',
+    calledIt: 'Fair. Rest is part of the plan. See you tomorrow.',
+    moved: 'Moved. Tomorrow-you gets them first, ahead of the rotation.',
+  },
 } as const;

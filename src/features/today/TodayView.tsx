@@ -85,6 +85,8 @@ export interface TodayViewProps {
   notice?: string | null;
   /** Rendered above everything (the level-up takeover). */
   takeover?: ReactNode;
+  /** Above the hero, when something needs saying now (the behind-pace banner). Flat, never a hero. */
+  banner?: ReactNode;
   /** Rendered last in the scroll (dev tools). */
   footer?: ReactNode;
 }
@@ -172,8 +174,28 @@ function NextHero({ next, done, total, onStart }: { next: NextVM | null; done: n
  * is something to say, and the FAB. Shared by the preview and the live day.
  */
 export function TodayView(props: TodayViewProps) {
-  const { greeting, title, xp, level, levelProgress, streak, days, selected, onSelect, day, onToggle, onOpenTask, onDeleteTask, onStart, onCapture, captureBlock = null, notice, takeover, footer } =
-    props;
+  const {
+    greeting,
+    title,
+    xp,
+    level,
+    levelProgress,
+    streak,
+    days,
+    selected,
+    onSelect,
+    day,
+    onToggle,
+    onOpenTask,
+    onDeleteTask,
+    onStart,
+    onCapture,
+    captureBlock = null,
+    notice,
+    takeover,
+    banner,
+    footer,
+  } = props;
   const [show, setShow] = useState<'left' | 'done'>('left');
   const [adding, setAdding] = useState(false);
   // A task ticked under "Left" stays put for a beat, so its tick, float and burst are seen.
@@ -215,6 +237,7 @@ export function TodayView(props: TodayViewProps) {
       {day.kind === 'error' && <ErrorState hero message={copy.loadFailed.message} action={{ label: copy.loadFailed.action, onPress: day.retry }} />}
       {day.kind === 'empty' && <EmptyState hero line={day.line} action={day.action} />}
 
+      {day.kind === 'day' && banner}
       {day.kind === 'day' && <NextHero next={day.next} done={doneCount} total={tasks.length} onStart={onStart} />}
       {day.kind === 'day' && (
         <View style={styles.section}>

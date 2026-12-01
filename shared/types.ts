@@ -61,7 +61,8 @@ export interface Feasibility {
 }
 export interface SuggestedCut { task_id: string; title: string; minutes: number; reason: string }
 
-export interface Pace { total: number; done: number; expected: number; behind: number; as_of: string }
+/** fn_pace: the server's cross-check of the pace the app computes itself (13_pace.sql). */
+export interface Pace { total: number; done: number; expected: number; behind: number; as_of: string; closed: boolean; rest_day: boolean }
 
 // ── RPC names, so the app never stringly-types them ─────────────────────────
 export const RPC = {
@@ -80,8 +81,9 @@ export const RPC = {
   feasibility:      'fn_feasibility',
   suggestCuts:      'fn_suggest_cuts',
   streak:           'fn_streak',
-  checkBadges:      'fn_check_badges',
   startPlan:        'fn_start_plan',
+  deferTasks:       'fn_defer_tasks',
+  closeDay:         'fn_close_day',
   pauseSession:     'fn_pause_session',
   stopSession:      'fn_stop_session',
   urgeSurfed:       'fn_urge_surfed',

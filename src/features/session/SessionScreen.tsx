@@ -255,6 +255,33 @@ function Result({ title }: { title: string }) {
   const result = useStore(useSessionStore, (s) => s.result);
   const { session: s } = useSessionView();
   const drifts = s?.driftCount ?? 0;
+  if (result?.sprint) {
+    // A sprint: one round on one task. The block stays open; the task is the user's to tick.
+    return (
+      <View style={styles.resultCol}>
+        <Text variant="label" fg={theme.good}>
+          {copy.done.sprintTitle}
+        </Text>
+        <Text variant="h1" style={styles.center} accessibilityRole="header">
+          {result.sprint.task || title}
+        </Text>
+        <StatNumber value={result.xp} format={(n) => copy.done.xp(n)} variant="h2" fg={theme.good} style={styles.center} />
+        <Text color="ink2" style={styles.center}>
+          {result.clean ? copy.done.sprintClean : copy.done.drifted(drifts)}
+        </Text>
+        <Text variant="small" color="ink3" style={styles.center}>
+          {copy.done.sprintTick}
+        </Text>
+        <Button
+          label={copy.done.cta}
+          onPress={() => {
+            sessionActions.dismissResult();
+            router.replace('/');
+          }}
+        />
+      </View>
+    );
+  }
   return (
     <View style={styles.resultCol}>
       <Text variant="label" fg={theme.good}>
@@ -345,6 +372,7 @@ function LiveSession() {
   const open = tasks.filter((t) => !t.done).sort((a, b) => ['side', 'main', 'boss'].indexOf(b.priority) - ['side', 'main', 'boss'].indexOf(a.priority))[0];
   const title = block?.title ?? '';
   const tunnel = local.tunnel;
+  const sprint = !!s.sprintTaskId;
   const onTrip = !!local.trip && local.trip.sessionId === s.id;
   const observed = observedMs(s, now);
   const hot = s.suspicion >= GUARD.hot;
@@ -405,6 +433,11 @@ function LiveSession() {
         </View>
 
         <View style={styles.titles}>
+          {sprint && (
+            <Text variant="label" fg={theme.amber} style={styles.center}>
+              {copy.sprintLabel(s.roundMinutes)}
+            </Text>
+          )}
           <Text variant="h1" style={styles.center} accessibilityRole="header">
             {title}
           </Text>
@@ -533,9 +566,10 @@ function LiveSession() {
         {!tunnel && (snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>)}
 
         <View style={styles.footer}>
-          <Button label={copy.finish} variant="quiet" size="md" block={false} onPress={sessionActions.finishBlock} />
+          {/* A sprint is not the block: it ends with its round (or early), never by finishing the block. */}
+          {sprint ? <View /> : <Button label={copy.finish} variant="quiet" size="md" block={false} onPress={sessionActions.finishBlock} />}
           <Button
-            label={copy.stop}
+            label={sprint ? copy.endSprint : copy.stop}
             variant="quiet"
             size="md"
             block={false}

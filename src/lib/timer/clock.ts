@@ -27,6 +27,8 @@ export interface SessionSnapshot {
   driftCount: number;
   suspicion: number;
   preflightPassed: boolean;
+  /** A sprint (recovery or sweep): one round for this task. Its end does not complete the block. */
+  sprintTaskId?: string | null;
 }
 
 export type Due = 'endRound' | 'resume' | null;
@@ -142,8 +144,10 @@ export function startSnapshot(o: {
   minutes: number;
   preflight: boolean;
   skipped: boolean;
+  sprintTask?: string | null;
 }): SessionSnapshot {
   return {
+    sprintTaskId: o.sprintTask ?? null,
     id: o.id,
     blockId: o.blockId,
     state: 'running',
@@ -264,6 +268,8 @@ export type SessionOp =
       preflight: boolean;
       skipped: boolean;
       intent: string | null;
+      /** A sprint: one round of `minutes` for this task (fn_start_session's p_minutes / p_task). */
+      sprintTask?: string | null;
     }
   /** `at` is when the round was due: the server anchors the break there too. */
   | { op: 'sessionEndRound'; sessionId: string; round: number; at: number }

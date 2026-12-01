@@ -447,6 +447,33 @@ describe('RLS: users only ever touch their own rows', () => {
     assert.deepEqual({ xp: p1.xp, tokens: p1.tokens }, { xp: p0.xp, tokens: p0.tokens }, 'A’s XP and tokens are unchanged');
   });
 
+  // ── WP8: sprints, move to tomorrow, call it a day (migration 13) ───────────────────────────
+
+  test('A cannot move B’s task, sprint on it, or forge a link to it', async () => {
+    const moved = await a.client.rpc('fn_defer_tasks', { p_tasks: [b.taskId] });
+    assert.ifError(moved.error);
+    assert.equal((moved.data as { moved: number }).moved, 0, 'B’s task was moved by A');
+    const still = await b.client.from('tasks').select('deferred_to').eq('id', b.taskId).single();
+    assert.equal(still.data?.deferred_to, null, 'B’s task is untouched');
+
+    const sprint = await a.client.rpc('fn_start_session', { p_block: a.blockId, p_minutes: 20, p_task: b.taskId });
+    assert.ok(sprint.error, 'a sprint on someone else’s task must be refused');
+
+    const carried = await a.client.from('tasks').insert({ user_id: a.id, block_id: a.blockId, title: 'forged', carried_from: b.taskId }).select();
+    assert.ok(carried.error, 'a task claiming to be carried from B’s must be rejected');
+    const session = await a.client.from('focus_sessions').insert({ user_id: a.id, block_id: a.blockId, sprint_task: b.taskId }).select();
+    assert.ok(session.error, 'a session claiming B’s task as its sprint must be rejected');
+  });
+
+  test('closing a day only ever closes your own', async () => {
+    const closed = await a.client.rpc('fn_close_day', {});
+    assert.ifError(closed.error);
+    const theirs = await a.client.from('day_plans').select('closed_at').eq('user_id', b.id);
+    assert.deepEqual(theirs.data ?? [], [], 'A can read none of B’s days');
+    const bDays = await b.client.from('day_plans').select('closed_at').eq('user_id', b.id);
+    assert.ok(bDays.data?.every((d) => d.closed_at === null), 'none of B’s days were closed');
+  });
+
   // ── WP2.5: the AI ledger and the plan drafter ──────────────────────────────────────────────
 
   test('nobody can write the AI ledger (it holds the weekly and daily caps), or read anyone else’s', async () => {

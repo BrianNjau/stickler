@@ -7,11 +7,15 @@ import type { DayBlock, TaskPriority } from './ops';
  * noPlan: no active plan yet (Today points at goal intake).
  * none:   a day nobody planned (the past before the user started, or further ahead than tomorrow).
  */
-export type DayData = { kind: 'noPlan' } | { kind: 'none'; localDate: string } | { kind: 'day'; localDate: string; blocks: DayBlock[] };
+export type DayData =
+  | { kind: 'noPlan' }
+  | { kind: 'none'; localDate: string }
+  /** `closed`: the user called it a day (the sweep); the app goes quiet for the rest of it. */
+  | { kind: 'day'; localDate: string; blocks: DayBlock[]; closed?: boolean };
 
 const hhmm = (t: string) => t.slice(0, 5);
 const BLOCK_COLUMNS =
-  'id, title, kind, start_local, end_local, position, completed_at, tasks(id, block_id, title, estimate_minutes, priority, skill, is_review, is_rescue, parent_task_id, position, completed_at)';
+  'id, title, kind, start_local, end_local, position, completed_at, tasks(id, block_id, title, estimate_minutes, priority, skill, is_review, is_rescue, parent_task_id, position, completed_at, deferred_to)';
 
 async function blocksOf(dayPlanId: string): Promise<DayBlock[]> {
   const { data, error } = await requireSupabase().from('blocks').select(BLOCK_COLUMNS).eq('day_plan_id', dayPlanId).order('position');
@@ -24,7 +28,9 @@ async function blocksOf(dayPlanId: string): Promise<DayBlock[]> {
     end: hhmm(b.end_local),
     position: b.position,
     completed: !!b.completed_at,
-    tasks: [...b.tasks]
+    // A task moved to another day (the sweep) has left this one; its copy lives in the next.
+    tasks: b.tasks
+      .filter((t) => !t.deferred_to)
       .sort((x, y) => x.position - y.position)
       .map((t) => ({
         id: t.id,
@@ -56,7 +62,7 @@ export async function fetchToday(uid: string): Promise<DayData> {
   if (!(await hasActivePlan(uid))) return { kind: 'noPlan' };
   const day = await requireSupabase().rpc(RPC.generateDay, {});
   if (day.error || !day.data) throw day.error ?? new Error('no day');
-  return { kind: 'day', localDate: day.data.local_date, blocks: await blocksOf(day.data.id) };
+  return { kind: 'day', localDate: day.data.local_date, blocks: await blocksOf(day.data.id), closed: !!day.data.closed_at };
 }
 
 /**
@@ -68,11 +74,11 @@ export async function fetchDay(uid: string, localDate: string, generate: boolean
   if (generate && (await hasActivePlan(uid))) {
     const day = await supabase.rpc(RPC.generateDay, { p_date: localDate });
     if (day.error || !day.data) throw day.error ?? new Error('no day');
-    return { kind: 'day', localDate, blocks: await blocksOf(day.data.id) };
+    return { kind: 'day', localDate, blocks: await blocksOf(day.data.id), closed: !!day.data.closed_at };
   }
-  const { data, error } = await supabase.from('day_plans').select('id').eq('user_id', uid).eq('local_date', localDate).maybeSingle();
+  const { data, error } = await supabase.from('day_plans').select('id, closed_at').eq('user_id', uid).eq('local_date', localDate).maybeSingle();
   if (error) throw error;
-  return data ? { kind: 'day', localDate, blocks: await blocksOf(data.id) } : { kind: 'none', localDate };
+  return data ? { kind: 'day', localDate, blocks: await blocksOf(data.id), closed: !!data.closed_at } : { kind: 'none', localDate };
 }
 
 
