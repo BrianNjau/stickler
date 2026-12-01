@@ -107,7 +107,9 @@ export function usePlayer(uid: string | null) {
 
 export type Celebration =
   | { id: string; kind: 'level'; from: number; to: number }
-  | { id: string; kind: 'badge'; key: string; title: string; description: string; xp: number };
+  | { id: string; kind: 'badge'; key: string; title: string; description: string; xp: number }
+  /** An Endgame stage cleared (by its milestones, its skill XP, or by hand): a grade above a level-up. */
+  | { id: string; kind: 'stage'; stage: string; track: string; destination: 'role' | 'build'; done: number; of: number; xp: number; tokens: number };
 
 export function parseCelebrations(j: Json | null): Celebration[] {
   return arr(j).flatMap((c): Celebration[] => {
@@ -117,6 +119,20 @@ export function parseCelebrations(j: Json | null): Celebration[] {
     if (!id) return [];
     if (o.kind === 'level') return [{ id, kind: 'level', from: num(p.from), to: num(p.to) }];
     if (o.kind === 'badge') return [{ id, kind: 'badge', key: str(p.key), title: str(p.title), description: str(p.description), xp: num(p.xp) }];
+    if (o.kind === 'stage')
+      return [
+        {
+          id,
+          kind: 'stage',
+          stage: str(p.stage),
+          track: str(p.track),
+          destination: p.destination === 'build' ? 'build' : 'role',
+          done: num(p.done),
+          of: num(p.of),
+          xp: num(p.xp),
+          tokens: num(p.tokens),
+        },
+      ];
     return [];
   });
 }

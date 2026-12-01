@@ -58,7 +58,7 @@ async function execute(o: QueuedOp): Promise<void> {
   };
   switch (o.op) {
     case 'complete':
-      return check(await supabase.rpc(RPC.completeTask, { p_task: o.taskId }));
+      return check(await supabase.rpc(RPC.completeTask, { p_task: o.taskId, ...(o.actualMinutes ? { p_actual_minutes: o.actualMinutes } : {}) }));
     case 'uncomplete':
       return check(await supabase.rpc(RPC.uncompleteTask, { p_task: o.taskId }));
     case 'add':
@@ -218,8 +218,9 @@ export function newId(): string {
 }
 
 export const dayActions = {
-  toggle(t: DayTask) {
-    outbox.enqueue('rpc', t.done ? { op: 'uncomplete', taskId: t.id } : { op: 'complete', taskId: t.id }, {
+  /** `actualMinutes`: the focused minutes it took, measured by the session it was ticked in. */
+  toggle(t: DayTask, actualMinutes: number | null = null) {
+    outbox.enqueue('rpc', t.done ? { op: 'uncomplete', taskId: t.id } : { op: 'complete', taskId: t.id, actualMinutes }, {
       fn: t.done ? RPC.uncompleteTask : RPC.completeTask,
     });
   },

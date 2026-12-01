@@ -43,7 +43,8 @@ export type SplitPart = {
 };
 
 export type DayOp =
-  | { op: 'complete'; taskId: string }
+  /** `actualMinutes`: focused time it took, when ticked during a session on its block (the learned pace). */
+  | { op: 'complete'; taskId: string; actualMinutes?: number | null }
   | { op: 'uncomplete'; taskId: string }
   | { op: 'add'; task: { id: string; userId: string; blockId: string; title: string; priority: TaskPriority; estimateMinutes: number | null; position: number } }
   | { op: 'edit'; taskId: string; title: string }

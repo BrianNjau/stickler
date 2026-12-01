@@ -212,6 +212,14 @@ as not possible, with cuts that make it fit.
 **Done when:** a user who finishes a keystone milestone sees the stage tick itself and gets a
 level-up-grade celebration.
 
+*As built (WP10):*
+- The Path opens on the two Endgame destinations: the role that pays like a founder, and the build that means you don't need one. Every plan track feeds one of them, by its key.
+- Keystones tick their stages server-side (`fn_complete_milestone` → `fn_autocomplete_stages`). Stages that no rule can judge are ticked by hand (`fn_complete_stage`).
+- A stage celebration (`StageComplete`) sits one grade above a level-up.
+- The learned `pace_factor` counts only tasks ticked during a session on their block, since the last rescale. It offers a number only from 20 timed tasks.
+- `fn_apply_rescale` applies the factor once a week and starts the count again.
+- `tests/rls/grants.test.ts` requires every database function to be declared CLIENT, POLICY or INTERNAL.
+
 ---
 
 ## Testing and quality gates

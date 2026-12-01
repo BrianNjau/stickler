@@ -69,6 +69,8 @@ export interface LocalState {
   sources: Source[];
   /** Sessions whose block has been completed (or queued to be), newest first. */
   finished: string[];
+  /** Where the last tick in this session happened (observed ms): the next task's time starts here. */
+  tickMark: { sessionId: string; observedMs: number } | null;
 }
 
 interface SessionState {
@@ -94,6 +96,7 @@ const freshLocal = (): LocalState => ({
   away: null,
   sources: [],
   finished: [],
+  tickMark: null,
 });
 
 const key = (uid: string) => `stickler.session.${uid}`;

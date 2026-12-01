@@ -31,6 +31,7 @@ import { todayCopy as copy } from './copy';
 import { dayPart, localIso, stripDays, weekdayName } from './days';
 import { DevBackendStatus } from './DevBackendStatus';
 import { CatchUpBanner, SweepSheet } from './Pace';
+import { ReviewPrompt } from './ReviewPrompt';
 import { parseTodayState, todayPreview, xpFor, type PreviewTask, type TodayState } from './preview';
 import { TaskSheet, type Capture } from './sheets';
 import { TodayView, type DayVM, type NextVM, type TodayTaskVM } from './TodayView';
@@ -288,7 +289,13 @@ function LiveToday() {
             }
           : undefined
       }
-      banner={paceUi?.behind ? <CatchUpBanner ui={paceUi} /> : null}
+      banner={
+        paceUi?.behind ? (
+          <CatchUpBanner ui={paceUi} />
+        ) : mode === 'today' && (settings?.rest_days ?? [0]).includes(new Date(`${todayIso}T12:00:00Z`).getUTCDay()) ? (
+          <ReviewPrompt />
+        ) : null
+      }
       takeover={
         <>
           {paceUi && <SweepSheet ui={paceUi} date={todayIso} onDone={setSweepLine} />}

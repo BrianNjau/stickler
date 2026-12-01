@@ -37,3 +37,5 @@ export { TaskCard, type TaskCardProps } from './TaskCard';
 // WP4 + WP6: the payoff loop
 export { SkillsRadar, type RadarSkill, type SkillsRadarProps } from './SkillsRadar';
 export { TrophyMark, TrophyUnlock } from './TrophyUnlock';
+// WP10: the Endgame
+export { StageComplete, type StageCompleteProps } from './StageComplete';

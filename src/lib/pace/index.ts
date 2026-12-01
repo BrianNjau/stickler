@@ -15,7 +15,8 @@ import { getAccount, useAccount, type Account } from '../account';
 import { dayActions, outbox, queryClient, useDay, type DayData } from '../day';
 import { track } from '../events';
 import { kv } from '../kv';
-import { dayNoticeKind, scheduleDayNotices } from '../notifications';
+import { dayNoticeKind, scheduleDayNotices, type NoticeSettings } from '../notifications';
+import { prefs as devicePrefs, useSoundsOn } from '../prefs';
 import { useSessionStore } from '../session/store';
 import { supabase } from '../supabase';
 import {
@@ -74,7 +75,20 @@ function replan(uid: string, days: (DayFacts | null)[]) {
   const saved = kv.getJSON<Saved>(planKey(uid)) ?? { ledger: {}, scheduled: [] };
   const next = plan({ ledger: saved.ledger, scheduled: saved.scheduled, days: days.filter((d): d is DayFacts => !!d), settings, now: Date.now() });
   kv.setJSON(planKey(uid), { ledger: next.ledger, scheduled: next.schedule } satisfies Saved);
-  void scheduleDayNotices(next.schedule, { notificationsOn: settings.notificationsOn, snitchIntensity: a?.settings.snitch_intensity ?? 2 });
+  void scheduleDayNotices(next.schedule, noticeSettings(a, settings));
+}
+
+/** Everything a queued notice depends on: change any of it and the queue is rebuilt (notifications/queue.ts). */
+function noticeSettings(a: Account | null, s: PlanSettings): NoticeSettings {
+  return {
+    notificationsOn: s.notificationsOn,
+    snitch: (a?.settings.snitch_intensity ?? 2) > 0,
+    sounds: devicePrefs.soundsOn(),
+    zone: s.zone,
+    workdayStart: s.workdayStart,
+    workdayEnd: s.workdayEnd,
+    restDays: a?.settings.rest_days ?? [0],
+  };
 }
 
 // ── the cross-check (fn_pace), on real events only ──────────────────────────────────────────────
@@ -134,7 +148,10 @@ export function usePaceKeeper(uid: string | null) {
   // Tomorrow is planned too (if it is already laid out), so a day the app is never opened on still
   // gets its one nudge and one sweep.
   const tomorrow = useDay(uid && todayDate ? uid : null, todayDate ? addDays(todayDate, 1) : null);
+  // Settings (the account) and the Sounds pref are inputs: changing either re-plans, and the queue
+  // rebuilds itself from scratch when they differ from what it was scheduled under.
   const facts = useMemo(() => [factsOf(today.data, account), factsOf(tomorrow.data, account)] as const, [today.data, tomorrow.data, account]);
+  const sounds = useSoundsOn();
   const doneCount = facts[0] ? paceAt(facts[0].blocks, -1).done : 0;
 
   useEffect(() => {
@@ -142,6 +159,11 @@ export function usePaceKeeper(uid: string | null) {
     latestDays = [...facts];
     if (uid) replan(uid, latestDays);
   }, [uid, facts]);
+
+  // The Sounds toggle lives on the device, not the account: re-plan when it flips.
+  useEffect(() => {
+    if (uid) replan(uid, latestDays);
+  }, [uid, sounds]);
 
   // Task completion.
   useEffect(() => {
