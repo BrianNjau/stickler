@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/lib/auth';
+import { useLine } from '@/lib/lines';
 import {
   completeMilestone,
   completeStage,
@@ -392,15 +393,21 @@ function PathView({ data, onConfirm }: { data: PathData; onConfirm?: (c: Confirm
             {copy.review.line}
           </Text>
         </Card>
-        {quiet &&
-          (snitchOn ? (
-            <MascotBubble persona="snitch">{copy.weekLine.snitch(quiet.label, quiet.xp)}</MascotBubble>
-          ) : (
-            <MascotBubble persona="nimbus" mood="idle">
-              {copy.weekLine.nimbus(quiet.label, quiet.xp)}
-            </MascotBubble>
-          ))}
+        {quiet && <QuietSkill label={quiet.label} xp={quiet.xp} snitchOn={snitchOn} />}
     </View>
+  );
+}
+
+/** The week's quietest skill, in the Snitch's words (Nimbus's, when the Snitch is off). */
+function QuietSkill({ label, xp, snitchOn }: { label: string; xp: number; snitchOn: boolean }) {
+  const line = useLine('snitch', 'roast', `roast:${label}:${xp}:${snitchOn ? 'on' : 'off'}`, { skill: label, xp });
+  if (!line) return null;
+  return line.persona === 'snitch' ? (
+    <MascotBubble persona="snitch">{line.text}</MascotBubble>
+  ) : (
+    <MascotBubble persona="nimbus" mood="idle">
+      {line.text}
+    </MascotBubble>
   );
 }
 

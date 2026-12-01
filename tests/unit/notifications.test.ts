@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { notificationCopy } from '../../src/lib/notifications/copy.ts';
 import { fingerprint, reconcileQueue, type NoticeSettings, type Queued } from '../../src/lib/notifications/queue.ts';
 import { epochAt, localClock, plan, type DayFacts, type Ledger, type PaceBlock, type Planned } from '../../src/lib/pace/model.ts';
 
@@ -119,5 +120,25 @@ describe('stale notifications: a settings change rebuilds the whole queue', () =
     const legacy: Queued[] = [{ id: 'sweep:2026-12-02', at: at('18:30'), fp: '' }];
     const c = reconcileQueue(legacy, [{ id: 'sweep:2026-12-02', at: at('18:30') }], fingerprint(base), at('07:30'));
     assert.deepEqual([c.cancel, c.schedule, c.replacedAll], [['sweep:2026-12-02'], ['sweep:2026-12-02'], true]);
+  });
+});
+
+describe('snitch_intensity = 0: no notification speaks in the Snitch’s voice', () => {
+  const SNITCH_VOICE = /snitch|paperwork|attendance|filed|infraction|surveillance|ledger|on record/i;
+
+  test('round, break and block alerts are Nimbus’s with the Snitch off', () => {
+    for (const kind of ['roundEnd', 'breakEnd', 'blockEnd'] as const) {
+      const off = notificationCopy.alert({ kind, round: 2, rounds: 3, block: 'Deep work' }, false);
+      assert.doesNotMatch(`${off.title} ${off.body}`, SNITCH_VOICE, kind);
+      const on = notificationCopy.alert({ kind, round: 2, rounds: 3, block: 'Deep work' }, true);
+      assert.notEqual(on.body, off.body, `${kind}: the two voices differ`);
+    }
+  });
+
+  test('the behind-pace nudge is Nimbus’s with the Snitch off; the sweep is always Nimbus’s', () => {
+    const off = notificationCopy.nudge(false);
+    assert.doesNotMatch(`${off.title} ${off.body}`, SNITCH_VOICE);
+    const sweep = notificationCopy.sweep();
+    assert.doesNotMatch(`${sweep.title} ${sweep.body}`, SNITCH_VOICE);
   });
 });

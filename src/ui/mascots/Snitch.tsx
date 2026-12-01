@@ -13,6 +13,8 @@ export interface SnitchProps {
   mood?: SnitchMood;
   /** Rendered width and height in px (80×80 artboard). */
   size?: number;
+  /** Where to look, -1…1 on each axis (a touch or pointer): the iris and pupil follow it. */
+  look?: { x: number; y: number } | null;
 }
 
 // Drawn to docs/design (Intro 3, Sign in): a rounded camera tile, one lens, one LED, and brows
@@ -30,7 +32,9 @@ const c = {
 
 const LENS = { cx: 40, cy: 44, r: 22 };
 
-export function Snitch({ mood = 'watch', size = 80 }: SnitchProps) {
+const clamp = (n: number) => Math.max(-1, Math.min(1, n));
+
+export function Snitch({ mood = 'watch', size = 80, look }: SnitchProps) {
   const m = useMotion();
   const reduced = m.reduced;
   const { isDark } = useTheme();
@@ -63,9 +67,12 @@ export function Snitch({ mood = 'watch', size = 80 }: SnitchProps) {
 
   const lid = mood === 'asleep' || lidBlink ? 1 : 0;
   const ledOn = mood !== 'asleep' && !ledDim;
+  // The eye follows a touch: up to 6 units inside the lens. Asleep, it doesn't.
+  const dx = mood === 'asleep' || !look ? 0 : clamp(look.x) * 6;
+  const dy = mood === 'asleep' || !look ? 0 : clamp(look.y) * 6;
 
   return (
-    <Animated.View accessible={false} style={[{ width: size, height: size }, motionStyle]}>
+    <Animated.View accessible={false} testID="snitch" style={[{ width: size, height: size }, motionStyle]}>
       <Svg
         width="100%"
         height="100%"
@@ -90,9 +97,9 @@ export function Snitch({ mood = 'watch', size = 80 }: SnitchProps) {
         />
         <Circle cx={LENS.cx} cy={LENS.cy} r={LENS.r} fill={c.lens} />
         <G clipPath={`url(#${clipId})`}>
-          <Circle cx={LENS.cx} cy={LENS.cy} r={11.5} fill={c.iris} />
-          <Circle cx={LENS.cx} cy={LENS.cy} r={5.5} fill={c.pupil} />
-          <Circle cx={44.5} cy={39.5} r={2.2} fill={c.glint} />
+          <Circle cx={LENS.cx + dx} cy={LENS.cy + dy} r={11.5} fill={c.iris} />
+          <Circle cx={LENS.cx + dx * 1.15} cy={LENS.cy + dy * 1.15} r={5.5} fill={c.pupil} />
+          <Circle cx={44.5 + dx} cy={39.5 + dy} r={2.2} fill={c.glint} />
           {lid > 0 && <Rect x={18} y={22} width={44} height={44 * lid} fill={c.housing} />}
         </G>
         {mood === 'angry' && (

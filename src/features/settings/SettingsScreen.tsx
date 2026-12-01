@@ -104,7 +104,8 @@ function EditableSettings({ account }: { account: Account }) {
 
       <Section title="The Snitch">
         <View style={styles.mascotRow}>
-          <Snitch mood={snitchMood(prefs.snitchIntensity)} size={52} />
+          {/* Off means off: not even its picture. The dial stays, so it can be switched back on. */}
+          {prefs.snitchIntensity > 0 && <Snitch mood={snitchMood(prefs.snitchIntensity)} size={52} />}
           <View style={styles.grow}>
             <Text variant="h3">{snitch.name}</Text>
             <Text variant="small" color="ink2">

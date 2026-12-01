@@ -29,6 +29,8 @@ import { loadAccount, useAccount } from '@/lib/account';
 import { startAuth, takePendingRoute, useAuth } from '@/lib/auth';
 import { queryClient, useOutboxUser } from '@/lib/day';
 import { useIntroSeen } from '@/lib/firstRun';
+import { markActive } from '@/lib/activity';
+import { LineKeeper } from '@/lib/lines';
 import { PaceKeeper } from '@/lib/pace';
 import { useSoundsOn } from '@/lib/prefs';
 import { useSessionEngine } from '@/lib/session';
@@ -102,7 +104,8 @@ export default function RootLayout() {
   };
 
   return (
-    <GestureHandlerRootView style={styles.fill}>
+    // Every touch anywhere counts as activity (Nimbus naps after ten idle minutes).
+    <GestureHandlerRootView style={styles.fill} onTouchStart={markActive} onPointerDown={markActive}>
       <QueryClientProvider client={queryClient}>
       <ThemeProvider fontsReady={loaded}>
         <MascotPrefsProvider value={mascotPrefs}>
@@ -134,6 +137,8 @@ export default function RootLayout() {
             {status === 'ready' && <SessionLayer />}
             {/* WP8: pace computed on the device; behind-pace and sweep notices planned ahead. */}
             {status === 'ready' && <PaceKeeper uid={uid} />}
+            {/* WP7: the mascots' line history (cross-device cooldowns) and the goal's domain. */}
+            {status === 'ready' && <LineKeeper uid={uid} />}
             {/* Level-ups and trophies the server recorded, each shown once. */}
             {status === 'ready' && <CelebrationLayer />}
             {!splashDone && <BrandSplash ready={status !== 'loading'} onDone={endSplash} />}

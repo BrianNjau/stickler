@@ -5,12 +5,19 @@ import { AppState } from 'react-native';
 import { useAuth } from '@/lib/auth';
 import { queryClient } from '@/lib/day';
 import { kv } from '@/lib/kv';
+import { useLine } from '@/lib/lines';
 import { ackCelebrations, fetchCelebrations, type Celebration } from '@/lib/progress';
 import { LevelUp, StageComplete, TrophyUnlock } from '@/ui';
 
 import { progressCopy as copy } from './copy';
 
 const shownKey = (uid: string) => `stickler.celebrations.shown.${uid}`;
+
+/** A level-up, with Nimbus's line from the library (one pick per celebration). */
+function LevelUpSaid({ id, from, to, onClose }: { id: string; from: number; to: number; onClose: () => void }) {
+  const line = useLine('nimbus', 'level_up', `level:${id}`, { count: to });
+  return <LevelUp from={from} to={to} title={copy.levelUp} line={line?.text ?? ''} onClose={onClose} />;
+}
 
 /**
  * Level-ups and trophies, each celebrated exactly once. The server records them the moment an
@@ -87,7 +94,7 @@ export function CelebrationLayer() {
     );
   }
   return next.kind === 'level' ? (
-    <LevelUp key={next.id} from={next.from} to={next.to} title={copy.levelUp} line={copy.levelLine(next.to)} onClose={done} />
+    <LevelUpSaid key={next.id} id={next.id} from={next.from} to={next.to} onClose={done} />
   ) : (
     <TrophyUnlock key={next.id} eyebrow={copy.trophy} title={next.title} description={next.description} xpLine={copy.trophyXp(next.xp)} onClose={done} />
   );

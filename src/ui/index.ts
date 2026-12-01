@@ -39,3 +39,6 @@ export { SkillsRadar, type RadarSkill, type SkillsRadarProps } from './SkillsRad
 export { TrophyMark, TrophyUnlock } from './TrophyUnlock';
 // WP10: the Endgame
 export { StageComplete, type StageCompleteProps } from './StageComplete';
+// WP7: the mascots
+export { HazardStripes } from './HazardStripes';
+export { Squish } from './mascots/Squish';

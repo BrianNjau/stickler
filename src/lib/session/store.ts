@@ -84,7 +84,11 @@ interface SessionState {
   pulse: number;
   /** Bumps when a drift is confessed: the INFRACTION LOGGED stamp. */
   stamp: number;
+  /** The moment the mascot should speak to (a drift, a receipt, an answer), for a minute after it. */
+  cue: { event: Cue; at: number } | null;
 }
+
+export type Cue = 'block_start' | 'preflight_skip' | 'drift' | 'receipt' | 'attention_yes' | 'attention_no' | 'poke';
 
 const freshLocal = (): LocalState => ({
   trip: null,
@@ -111,6 +115,7 @@ export const useSessionStore = create<SessionState>(() => ({
   result: null,
   pulse: 0,
   stamp: 0,
+  cue: null,
 }));
 
 export const session = {
@@ -140,6 +145,7 @@ export const session = {
   setResult: (result: BlockResult | null) => useSessionStore.setState({ result }),
   pulse: () => useSessionStore.setState((s) => ({ pulse: s.pulse + 1 })),
   stamp: () => useSessionStore.setState((s) => ({ stamp: s.stamp + 1 })),
+  cue: (event: Cue) => useSessionStore.setState({ cue: { event, at: Date.now() } }),
 };
 
 // Persist what must survive a kill.

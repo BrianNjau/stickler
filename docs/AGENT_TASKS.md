@@ -150,9 +150,23 @@ exactly once.
 - Snitch: asleep / watch / angry, pupil tracks touch or pointer, suspicion meter, REC bar with
   hazard stripes while a session runs, "INFRACTION LOGGED" stamp on a confessed drift.
 - `snitch_intensity = 0` mutes the Snitch entirely for users who find it stressful. Ship this.
-- Animations: Reanimated 3 + Skia for the characters; Lottie only if a designer supplies files.
+- Animations: **react-native-svg + Reanimated for the characters, never Skia.** Expo Go doesn't bundle Skia. All motion goes through `useMotion()`, so each character resolves to a still frame under Reduce Motion. Lottie only if a designer supplies files.
 
 **Done when:** 30 minutes of use produces no repeated line, and every line passes the PG rule.
+
+*As built (WP7):*
+- **One data file.** Every line lives in `src/content/lines.ts`, which is the one place to review the comedy. `supabase/migrations/15_mascot_lines.sql` is generated from it by `scripts/gen-lines-sql.ts`, and a test fails if the two drift apart.
+- **The engine** (`src/lib/lines/engine.ts`) picks on the device. It records each pick locally and in `line_history`, which seeds the device history so cooldowns follow the user across devices.
+- **Cooldowns:** a line can't repeat within the last 20 picks of its event, nor inside its own `cooldown_minutes`. When every line is cooling down, the engine uses the one shown longest ago.
+- **Humour tiers:**
+  - level 0 (Plain) hears only short, plain lines;
+  - levels 1–3 add Light, Silly and Absurd in turn.
+- **Snitch off:** every Snitch event is spoken by Nimbus instead, in Nimbus's own words. No Nimbus line mentions the Snitch.
+- **Tests** (`tests/unit/lines.test.ts`) cover:
+  - banned language;
+  - domain words in untagged lines;
+  - coverage: at least 8 lines for each frequent pair at every humour level;
+  - 30 simulated minutes with zero repeats, across 280 runs.
 
 ---
 
