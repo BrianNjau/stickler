@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { queryClient } from '@/lib/day';
 import { kv } from '@/lib/kv';
 import { ackCelebrations, fetchCelebrations, type Celebration } from '@/lib/progress';
-import { LevelUp, TrophyUnlock } from '@/ui';
+import { LevelUp, StageComplete, TrophyUnlock } from '@/ui';
 
 import { progressCopy as copy } from './copy';
 
@@ -69,6 +69,23 @@ export function CelebrationLayer() {
     );
   };
 
+  if (next.kind === 'stage') {
+    return (
+      <StageComplete
+        key={next.id}
+        eyebrow={copy.stage.eyebrow}
+        stage={next.stage}
+        track={next.track}
+        done={next.done}
+        of={next.of}
+        progressLabel={copy.stage.progress(next.done, next.of)}
+        reward={copy.stage.reward(next.xp, next.tokens)}
+        line={copy.stage.line(next.destination, next.done, next.of)}
+        cta={copy.stage.cta}
+        onClose={done}
+      />
+    );
+  }
   return next.kind === 'level' ? (
     <LevelUp key={next.id} from={next.from} to={next.to} title={copy.levelUp} line={copy.levelLine(next.to)} onClose={done} />
   ) : (

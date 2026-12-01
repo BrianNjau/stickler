@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from 'zustand';
 
 import { useAuth } from '@/lib/auth';
-import { dayActions, tasksOf, useDay, useSync, useTangents, xpOf, type DayTask } from '@/lib/day';
+import { tasksOf, useDay, useSync, useTangents, xpOf, type DayTask } from '@/lib/day';
 import { sessionActions, useSessionStore, useSessionView } from '@/lib/session';
 import { formatClock, formatObserved, GUARD, observedMs } from '@/lib/timer/clock';
 import {
@@ -549,12 +549,12 @@ function LiveSession() {
               tasks
                 .filter((t) => !t.done)
                 .map((t) => (
-                  <TaskCard key={t.id} title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => dayActions.toggle(t)} />
+                  <TaskCard key={t.id} title={t.title} priority={t.isRescue ? 'rescue' : t.priority} minutes={t.estimateMinutes} done={t.done} xp={xpOf(t)} onToggle={() => sessionActions.tickTask(t)} />
                 ))
             )}
           </View>
         ) : open ? (
-          <TaskCard key={open.id} title={open.title} priority={open.isRescue ? 'rescue' : open.priority} minutes={open.estimateMinutes} done={open.done} xp={xpOf(open)} onToggle={() => dayActions.toggle(open)} />
+          <TaskCard key={open.id} title={open.title} priority={open.isRescue ? 'rescue' : open.priority} minutes={open.estimateMinutes} done={open.done} xp={xpOf(open)} onToggle={() => sessionActions.tickTask(open)} />
         ) : (
           <Text variant="small" color="ink3" style={styles.center}>
             {tasks.length ? copy.allDone : copy.noTasks}

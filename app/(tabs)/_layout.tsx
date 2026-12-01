@@ -63,6 +63,7 @@ export default function TabsLayout() {
           tab `hidden`, and expo-router redirects away from hidden tabs — Settings and goal intake
           became unreachable. Hiding just the button keeps the route and the tab bar. */}
       <Tabs.Screen name="settings" options={{ ...noButton, title: 'Settings' }} />
+      <Tabs.Screen name="review" options={{ ...noButton, title: 'Weekly review' }} />
       <Tabs.Screen name="intake" options={{ ...noButton, title: 'New goal' }} />
       <Tabs.Screen name="kit" options={{ ...noButton, title: 'Kit' }} />
       <Tabs.Screen name="add-email" options={{ ...noButton, title: 'Add an email' }} />

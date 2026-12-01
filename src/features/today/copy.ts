@@ -79,6 +79,11 @@ export const todayCopy = {
     paceLine: (done: number, expected: number) => `${done}% vs ${expected}% expected`,
     paceLabel: (done: number, expected: number) => `Pace: ${done}% done, ${expected}% expected by now`,
   },
+  reviewPrompt: {
+    title: 'Your weekly review is ready',
+    line: 'Rest day. Five minutes to look back: hours, tasks, the skill going quiet, and one honest adjustment.',
+    action: 'Open the review',
+  },
   sweep: {
     title: 'The day’s closing',
     line: (n: number) =>

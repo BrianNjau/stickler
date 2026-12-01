@@ -14,6 +14,8 @@ import { useStore } from 'zustand';
 import type { Database } from '@shared/database.types';
 
 import { getAccount } from '../account';
+import { prefs as devicePrefs } from '../prefs';
+import type { DayTask } from '../day/ops';
 import { dayActions, newId, outbox, useSync } from '../day/sync';
 import { track } from '../events';
 import { scheduleSessionAlerts, ensureNotificationPermission } from '../notifications';
@@ -24,6 +26,7 @@ import {
   GUARD,
   isLive,
   isSessionOp,
+  observedMs,
   project,
   readClock,
   roundPlan,
@@ -51,6 +54,7 @@ function prefs() {
     attentionOn: s?.attention_checks_on ?? true,
     notificationsOn: s?.notifications_on ?? true,
     snitch: s?.snitch_intensity ?? 2,
+    sounds: devicePrefs.soundsOn(),
   };
 }
 
@@ -73,7 +77,7 @@ let lastAlertKey = '';
 /** Bring the session up to the server's now. Safe to call any time, as often as you like. */
 export function tick(): void {
   const s = currentSession();
-  const { breakMinutes, attentionOn, notificationsOn, snitch } = prefs();
+  const { breakMinutes, attentionOn, notificationsOn, snitch, sounds } = prefs();
   const now = serverNow();
   const st = session.get();
 
@@ -130,7 +134,8 @@ export function tick(): void {
 
   // 6. Notifications: every round end and break end still to come.
   const live = after && isLive(after) ? project(after, now, breakMinutes) : null;
-  const key = JSON.stringify([live?.id, live?.state, live?.roundIndex, live?.roundEndsAt, live?.pausedAt, notificationsOn, snitch]);
+  // Any notification setting in the key: changing one cancels and reschedules every queued alert.
+  const key = JSON.stringify([live?.id, live?.state, live?.roundIndex, live?.roundEndsAt, live?.pausedAt, notificationsOn, snitch, sounds]);
   if (key !== lastAlertKey) {
     lastAlertKey = key;
     const block = session.get().block?.title ?? '';
@@ -138,7 +143,7 @@ export function tick(): void {
     const alerts = live
       ? timeline(live, now, breakMinutes).map((e) => ({ at: e.at - skew, kind: e.kind, round: e.round, rounds: live.roundsPlanned, block }))
       : [];
-    void scheduleSessionAlerts(alerts, { notificationsOn, snitchIntensity: snitch });
+    void scheduleSessionAlerts(alerts, { notificationsOn, snitchIntensity: snitch, sounds });
   }
 }
 
@@ -373,6 +378,25 @@ export const sessionActions = {
   cancelUrge: () => session.patchLocal({ urge: null }),
 
   park: (body: string) => dayActions.park(body),
+
+  /**
+   * Tick a task from the session screen. Ticked while its block's session runs, it carries the focused
+   * minutes since the session began or since the last tick in it — the only time the app measures,
+   * and what the learned pace (and the weekly review's rescale offer) is built on.
+   */
+  tickTask(t: DayTask) {
+    const s = currentSession();
+    let minutes: number | null = null;
+    if (!t.done && s && isLive(s) && s.blockId === t.blockId) {
+      const now = serverNow();
+      const observed = observedMs(project(s, now, prefs().breakMinutes), now);
+      const mark = session.get().local.tickMark;
+      const from = mark && mark.sessionId === s.id ? mark.observedMs : 0;
+      minutes = Math.min(240, Math.max(1, Math.round((observed - from) / 60_000)));
+      session.patchLocal({ tickMark: { sessionId: s.id, observedMs: observed } });
+    }
+    dayActions.toggle(t, minutes);
+  },
   toggleTunnel: () => session.patchLocal({ tunnel: !session.get().local.tunnel }),
 };
 

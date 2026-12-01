@@ -9,6 +9,9 @@ import { Platform } from 'react-native';
 
 import { kv } from '../kv';
 import { notificationCopy as copy } from './copy';
+import { fingerprint, reconcileQueue, type NoticeSettings, type Queued } from './queue';
+
+export { fingerprint, type NoticeSettings } from './queue';
 
 const CHANNEL = 'rounds';
 const IDS_KEY = 'stickler.notifications.session';
@@ -57,6 +60,8 @@ export interface SessionAlert {
 export interface AlertPrefs {
   notificationsOn: boolean;
   snitchIntensity: number;
+  /** The device's Sounds preference: off, and alerts arrive silently. */
+  sounds?: boolean;
 }
 
 let chain: Promise<void> = Promise.resolve();
@@ -85,7 +90,7 @@ async function replace(alerts: readonly SessionAlert[], prefs: AlertPrefs) {
     try {
       ids.push(
         await Notifications.scheduleNotificationAsync({
-          content: { title: text.title, body: text.body, sound: 'default', data: { kind: a.kind } },
+          content: { title: text.title, body: text.body, sound: prefs.sounds === false ? false : 'default', data: { kind: a.kind } },
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(a.at), channelId: CHANNEL },
         }),
       );
@@ -113,48 +118,45 @@ let dayChain: Promise<void> = Promise.resolve();
 let dayChannel = false;
 
 /**
- * Make the scheduled day notices exactly `notices`: everything else of ours is cancelled, and each
- * one is (re)scheduled under its own identifier, so the OS never holds two copies of a slot.
+ * Make the scheduled day notices exactly `notices`, each under its own identifier so the OS never
+ * holds two copies of a slot. If the settings they depend on changed since they were queued (the
+ * workday, rest days, notifications, the Snitch, sounds, the zone), everything queued is cancelled
+ * and rescheduled: nothing stale survives a settings change (queue.ts).
  */
-export function scheduleDayNotices(notices: readonly DayNotice[], prefs: AlertPrefs): Promise<void> {
-  dayChain = dayChain.then(() => replaceDay(notices, prefs)).catch(() => {});
+export function scheduleDayNotices(notices: readonly DayNotice[], settings: NoticeSettings): Promise<void> {
+  dayChain = dayChain.then(() => replaceDay(notices, settings)).catch(() => {});
   return dayChain;
 }
 
-async function replaceDay(notices: readonly DayNotice[], prefs: AlertPrefs) {
+async function replaceDay(notices: readonly DayNotice[], settings: NoticeSettings) {
   if (!supported) return;
   configure();
   if (Platform.OS === 'android' && !dayChannel) {
     dayChannel = true;
     await Notifications.setNotificationChannelAsync(DAY_CHANNEL, { name: copy.dayChannel, importance: AndroidImportance.DEFAULT }).catch(() => {});
   }
-  const before = kv.getJSON<{ id: string; at: number }[]>(DAY_KEY) ?? [];
-  const want = prefs.notificationsOn ? notices.filter((n) => n.at > Date.now() + 1000) : [];
-  // Cancel what is no longer wanted, or wanted at a different time.
-  for (const old of before) {
-    if (!want.some((n) => n.id === old.id && n.at === old.at)) await Notifications.cancelScheduledNotificationAsync(old.id).catch(() => {});
-  }
-  const perm = want.length ? await Notifications.getPermissionsAsync().catch(() => null) : null;
-  const kept: { id: string; at: number }[] = [];
-  for (const n of want) {
-    if (before.some((o) => o.id === n.id && o.at === n.at)) {
-      kept.push({ id: n.id, at: n.at });
-      continue;
-    }
-    if (!perm?.granted) continue;
-    const text = n.kind === 'nudge' ? copy.nudge(prefs.snitchIntensity > 0) : copy.sweep();
+  const fp = fingerprint(settings);
+  const before = (kv.getJSON<Partial<Queued>[]>(DAY_KEY) ?? []).map((q) => ({ id: q.id ?? '', at: q.at ?? 0, fp: q.fp ?? '' }));
+  const change = reconcileQueue(before, settings.notificationsOn ? notices : [], fp, Date.now());
+  for (const id of change.cancel) await Notifications.cancelScheduledNotificationAsync(id).catch(() => {});
+  const perm = change.schedule.length ? await Notifications.getPermissionsAsync().catch(() => null) : null;
+  const held = change.after.filter((q) => !change.schedule.includes(q.id));
+  for (const id of change.schedule) {
+    const n = notices.find((x) => x.id === id);
+    if (!n || !perm?.granted) continue;
+    const text = n.kind === 'nudge' ? copy.nudge(settings.snitch) : copy.sweep();
     try {
       await Notifications.scheduleNotificationAsync({
         identifier: n.id,
-        content: { title: text.title, body: text.body, sound: 'default', data: { kind: n.kind, date: n.date } },
+        content: { title: text.title, body: text.body, sound: settings.sounds ? 'default' : false, data: { kind: n.kind, date: n.date } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(n.at), channelId: DAY_CHANNEL },
       });
-      kept.push({ id: n.id, at: n.at });
+      held.push({ id: n.id, at: n.at, fp });
     } catch {
       // One that can't be scheduled never blocks the other.
     }
   }
-  kv.setJSON(DAY_KEY, kept);
+  kv.setJSON(DAY_KEY, held);
 }
 
 /** A tap on a day notice: what it was for. Null for anything else. */
