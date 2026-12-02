@@ -1,0 +1,31 @@
+# The live proof: a real Nairobi route through the deployed commute-check, on the Routes API
+# (computeRoutes, routingPreference TRAFFIC_AWARE). Places: Home (CBD, Kencom, -1.284, 36.8235) and
+# Office (Westlands, Sarit Centre, -1.2614, 36.8025). Departures are for Friday 4 December 2026.
+#
+# Before the rewrite: the same run on the Directions API with the new key was refused on both calls
+# (outcome 'failed'). The app fell back to the user's own 30 minutes and the day carried on. Directions
+# is Legacy and a new Cloud project cannot enable it, hence the rewrite.
+
+=== Run 1: two live calls (Home → Office leaving 07:30; Office → Home leaving 18:00) ===
+PASS  traffic-aware times off (the default): commute-check looks nothing up  — []
+PASS  and the leg is the user’s default 30 minutes
+  legs: Office 07:46–08:00 14 min (traffic); Home 18:10–18:30 20 min (traffic)
+  travel_lookups:
+    live  bucket 04:30Z (07:30 Nairobi)  free-flow 720 s  with traffic 805 s
+    live  bucket 15:00Z (18:00 Nairobi)  free-flow 762 s  with traffic 1163 s
+PASS  two live Routes API calls, one per departure  — 2
+PASS  the morning and evening departures come back with different durations  — 805s vs 1163s
+PASS  the identical re-check: both from the cache, no API call  — cache, cache
+
+=== Run 2: a new account, the same two legs, and the same route in the same direction in the evening ===
+  The same two legs, from a different user: served from the shared cache, no API call
+  (cache, cache: two people on one route pay for one call, as designed; the script's
+  "fresh cache" checks therefore fail in this run, which is the cache doing its job).
+  Home → Office leaving 17:30 (a new departure bucket): one live call.
+
+=== The same route, the same direction, morning vs evening ===
+  Home → Office leaving 07:30:  805 s with traffic (720 s free-flow)   [run 1, live]
+  Home → Office leaving 17:30:  832 s with traffic (720 s free-flow)   [run 2, live]
+  Office → Home leaving 18:00: 1163 s with traffic (762 s free-flow)   [run 1, live]
+
+Live calls in total: 3. Every repeated lookup was served from the cache.

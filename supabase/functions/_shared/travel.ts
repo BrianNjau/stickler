@@ -98,24 +98,59 @@ export function figureFrom(durationS: number | null | undefined, trafficS: numbe
   return { seconds: durationS + buffer, source: 'static', static_s: durationS, buffer_s: buffer, traffic_s: null };
 }
 
-/** The Directions request for a leg. */
-export function directionsUrl(from: { lat: number | string; lng: number | string }, to: { lat: number | string; lng: number | string }, mode: string, departure: Date, key: string): string {
-  const url = new URL('https://maps.googleapis.com/maps/api/directions/json');
-  url.searchParams.set('origin', `${from.lat},${from.lng}`);
-  url.searchParams.set('destination', `${to.lat},${to.lng}`);
-  url.searchParams.set('mode', mode);
-  url.searchParams.set('departure_time', String(Math.floor(departure.getTime() / 1000)));
-  // plans fail on optimism, not on traffic
-  if (mode === 'driving') url.searchParams.set('traffic_model', 'pessimistic');
-  url.searchParams.set('key', key);
-  return url.toString();
+/** Routes API (computeRoutes): the Directions API is Legacy, and new projects cannot enable it. */
+export const ROUTES_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
+/** Only the two durations: a field mask is required, and it decides what is billed and returned. */
+export const ROUTES_FIELD_MASK = 'routes.duration,routes.staticDuration';
+
+const TRAVEL_MODE: Record<string, string> = { driving: 'DRIVE', transit: 'TRANSIT', walking: 'WALK', bicycling: 'BICYCLE' };
+
+/**
+ * The computeRoutes request for a leg. Driving asks for TRAFFIC_AWARE: the traffic-aware duration
+ * for that departure. (The pessimistic traffic model needs TRAFFIC_AWARE_OPTIMAL and is pre-GA, so
+ * it is not used; the free-flow fallback keeps its stated buffer instead.) The departure must be in
+ * the future for driving: queryDeparture makes sure of that.
+ */
+export function routesRequest(from: { lat: number | string; lng: number | string }, to: { lat: number | string; lng: number | string }, mode: string, departure: Date) {
+  const travelMode = TRAVEL_MODE[mode] ?? 'DRIVE';
+  const point = (p: { lat: number | string; lng: number | string }) => ({ location: { latLng: { latitude: +p.lat, longitude: +p.lng } } });
+  return {
+    url: ROUTES_URL,
+    fieldMask: ROUTES_FIELD_MASK,
+    body: {
+      origin: point(from),
+      destination: point(to),
+      travelMode,
+      // traffic is only a thing for road travel; any other mode refuses the field
+      ...(travelMode === 'DRIVE' ? { routingPreference: 'TRAFFIC_AWARE' } : {}),
+      departureTime: departure.toISOString(),
+    },
+  };
 }
 
-/** The first leg of a Directions answer, or null with the reason (a status that isn't OK, no route). */
-export function legOf(answer: unknown): { duration: number | null; traffic: number | null } | null {
-  const a = answer as { status?: string; routes?: { legs?: { duration?: { value?: number }; duration_in_traffic?: { value?: number } }[] }[] };
-  if (a?.status && a.status !== 'OK') return null;
-  const leg = a?.routes?.[0]?.legs?.[0];
-  if (!leg) return null;
-  return { duration: leg.duration?.value ?? null, traffic: leg.duration_in_traffic?.value ?? null };
+/** "1238s" or "3.5s" → whole seconds. */
+export const seconds = (d: unknown): number | null => {
+  if (typeof d !== 'string' || !/^\d+(\.\d+)?s$/.test(d)) return null;
+  return Math.round(Number(d.slice(0, -1)));
+};
+
+/**
+ * A computeRoutes answer: the traffic-aware duration and the free-flow one, or null with nothing
+ * usable. An error answer ({ error: { code, status, message } }) is null too; errorOf says why.
+ */
+export function routeOf(answer: unknown): { duration: number | null; traffic: number | null } | null {
+  const a = answer as { error?: unknown; routes?: { duration?: unknown; staticDuration?: unknown }[] };
+  if (!a || a.error) return null;
+  const r = a.routes?.[0];
+  if (!r) return null;
+  const traffic = seconds(r.duration);
+  const free = seconds(r.staticDuration);
+  if (traffic == null && free == null) return null;
+  return { duration: free, traffic };
+}
+
+/** Why Google said no, short enough to log: "403 PERMISSION_DENIED: Routes API has not been used…". */
+export function errorOf(httpStatus: number, answer: unknown): string {
+  const e = (answer as { error?: { code?: number; status?: string; message?: string } })?.error;
+  return `${httpStatus}${e?.status ? ` ${e.status}` : ''}${e?.message ? `: ${e.message}` : ''}`.slice(0, 300);
 }

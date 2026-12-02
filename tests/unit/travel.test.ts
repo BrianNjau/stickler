@@ -8,9 +8,11 @@ import {
   bucketFor,
   cacheKey,
   cell,
-  directionsUrl,
+  errorOf,
   figureFrom,
-  legOf,
+  routeOf,
+  routesRequest,
+  seconds,
   lookupDeparture,
   MAX_CALLS_PER_USER_PER_DAY,
   mayCall,
@@ -69,10 +71,15 @@ describe('when Google may be asked', () => {
     assert.equal(queryDeparture(b, b.getTime() - 3600_000).getTime(), b.getTime(), 'a future departure is asked as it is');
   });
 
-  test('the request carries the departure time, and a cautious traffic model for driving', () => {
-    const u = new URL(directionsUrl(HOME, OFFICE, 'driving', new Date('2026-12-10T14:30:00Z'), 'k'));
-    assert.equal(u.searchParams.get('departure_time'), String(Date.parse('2026-12-10T14:30:00Z') / 1000));
-    assert.equal(u.searchParams.get('traffic_model'), 'pessimistic');
+  test('the Routes API request: traffic-aware driving at that departure, two durations only', () => {
+    const r = routesRequest(HOME, OFFICE, 'driving', new Date('2026-12-10T14:30:00Z'));
+    assert.equal(r.url, 'https://routes.googleapis.com/directions/v2:computeRoutes');
+    assert.equal(r.fieldMask, 'routes.duration,routes.staticDuration');
+    assert.deepEqual(r.body.origin, { location: { latLng: { latitude: HOME.lat, longitude: HOME.lng } } });
+    assert.equal(r.body.travelMode, 'DRIVE');
+    assert.equal(r.body.routingPreference, 'TRAFFIC_AWARE');
+    assert.equal(r.body.departureTime, '2026-12-10T14:30:00.000Z');
+    assert.equal('routingPreference' in routesRequest(HOME, OFFICE, 'transit', new Date()).body, false, 'only road travel takes a routing preference');
   });
 });
 
@@ -91,9 +98,18 @@ describe('which figure to believe', () => {
 
   test('an answer with nothing usable is a failure, and the user’s own time stands', () => {
     assert.equal(figureFrom(null, null), null);
-    assert.equal(legOf({ status: 'OVER_QUERY_LIMIT' }), null);
-    assert.equal(legOf({ status: 'REQUEST_DENIED', error_message: 'The provided API key is invalid.' }), null);
-    assert.equal(legOf({ status: 'OK', routes: [] }), null);
-    assert.deepEqual(legOf({ status: 'OK', routes: [{ legs: [{ duration: { value: 1200 }, duration_in_traffic: { value: 1900 } }] }] }), { duration: 1200, traffic: 1900 });
+    assert.equal(routeOf({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Routes API has not been used in project 1 before or it is disabled.' } }), null);
+    assert.equal(routeOf({ routes: [] }), null);
+    assert.equal(routeOf({}), null);
+    assert.deepEqual(routeOf({ routes: [{ duration: '1900s', staticDuration: '1200s' }] }), { duration: 1200, traffic: 1900 });
+    assert.deepEqual([seconds('1238s'), seconds('3.5s'), seconds('12'), seconds(12)], [1238, 4, null, null]);
+  });
+
+  test('and when Google says no, the log says why', () => {
+    assert.equal(
+      errorOf(403, { error: { code: 403, status: 'PERMISSION_DENIED', message: 'Routes API has not been used in project 1 before or it is disabled.' } }),
+      '403 PERMISSION_DENIED: Routes API has not been used in project 1 before or it is disabled.',
+    );
+    assert.equal(errorOf(502, null), '502');
   });
 });

@@ -1385,6 +1385,7 @@ export type Database = {
           created_at: string
           depart_bucket: string | null
           dest_cell: string | null
+          detail: string | null
           duration_s: number | null
           duration_traffic_s: number | null
           id: number
@@ -1399,6 +1400,7 @@ export type Database = {
           created_at?: string
           depart_bucket?: string | null
           dest_cell?: string | null
+          detail?: string | null
           duration_s?: number | null
           duration_traffic_s?: number | null
           id?: number
@@ -1412,6 +1414,7 @@ export type Database = {
           created_at?: string
           depart_bucket?: string | null
           dest_cell?: string | null
+          detail?: string | null
           duration_s?: number | null
           duration_traffic_s?: number | null
           id?: number

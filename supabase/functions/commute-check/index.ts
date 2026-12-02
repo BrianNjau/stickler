@@ -1,5 +1,6 @@
 // supabase/functions/commute-check/index.ts
-// The day's travel, checked: once on day open and on demand, never polled.
+// The day's travel, checked: once on day open and on demand, never polled. Google's Routes API
+// (computeRoutes, traffic-aware): the Directions API is Legacy and new projects cannot enable it.
 //
 // Free by default: the day's legs already have the user's own travel times (fn_replan_travel). This
 // only asks Google when the user has turned commute_assist_on on, and then only for a leg the
@@ -13,7 +14,7 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-import { bucketFor, cacheKey, CACHE_TTL_MS, directionsUrl, figureFrom, legOf, lookupDeparture, mayCall, queryDeparture, type Figure, type Outcome } from '../_shared/travel.ts';
+import { bucketFor, cacheKey, CACHE_TTL_MS, errorOf, figureFrom, lookupDeparture, mayCall, queryDeparture, routeOf, routesRequest, type Figure, type Outcome } from '../_shared/travel.ts';
 
 Deno.serve(async (req) => {
   const auth = req.headers.get('Authorization') ?? '';
@@ -38,7 +39,7 @@ Deno.serve(async (req) => {
   const { data: settings } = await asUser.from('user_settings').select('commute_assist_on').eq('user_id', user.id).single();
   const { data: day } = await asUser.from('day_plans').select('id, local_date, timezone').eq('user_id', user.id).eq('local_date', localDate).maybeSingle();
 
-  const lookups: { leg: string; outcome: Outcome; source?: string }[] = [];
+  const lookups: { leg: string; outcome: Outcome; source?: string; detail?: string }[] = [];
   let liveCalls = 0;
 
   if (day) {
@@ -60,8 +61,8 @@ Deno.serve(async (req) => {
       const depart = leg.own_s && leg.arrive_local ? lookupDeparture(String(leg.arrive_local).slice(0, 5), leg.own_s) : String(leg.depart_local).slice(0, 5);
       const bucket = bucketFor(day.local_date, depart, day.timezone);
       const k = cacheKey(leg.from_place, leg.to_place, leg.mode, bucket);
-      const log = (outcome: Outcome, f?: Figure | null) => {
-        lookups.push({ leg: leg.id, outcome, source: f?.source });
+      const log = (outcome: Outcome, f?: Figure | null, detail?: string) => {
+        lookups.push({ leg: leg.id, outcome, source: f?.source, ...(detail ? { detail } : {}) });
         return admin.from('travel_lookups').insert({
           user_id: user.id,
           leg_id: leg.id,
@@ -69,6 +70,7 @@ Deno.serve(async (req) => {
           ...k,
           duration_s: f?.static_s ?? null,
           duration_traffic_s: f?.traffic_s ?? null,
+          detail: detail ?? null,
         });
       };
 
@@ -85,19 +87,25 @@ Deno.serve(async (req) => {
           try {
             liveToday++;
             liveCalls++;
-            const answer = await fetch(directionsUrl(leg.from_place, leg.to_place, leg.mode, queryDeparture(bucket, Date.now()), key)).then((r) => r.json());
-            const got = legOf(answer);
+            const rq = routesRequest(leg.from_place, leg.to_place, leg.mode, queryDeparture(bucket, Date.now()));
+            const res = await fetch(rq.url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': key, 'X-Goog-FieldMask': rq.fieldMask },
+              body: JSON.stringify(rq.body),
+            });
+            const answer = await res.json().catch(() => null);
+            const got = res.ok ? routeOf(answer) : null;
             figure = got ? figureFrom(got.duration, got.traffic) : null;
-            if (figure) {
-              await admin
-                .from('travel_cache')
-                .upsert({ ...k, duration_s: got!.duration ?? figure.seconds, duration_traffic_s: got!.traffic, fetched_at: new Date().toISOString() }, { onConflict: 'origin_cell,dest_cell,mode,depart_bucket' });
-              await log('live', figure);
-            } else {
-              await log('failed');
+            if (!figure) {
+              await log('failed', null, res.ok ? 'no route in the answer' : errorOf(res.status, answer));
+              continue;
             }
-          } catch {
-            await log('failed');
+            await admin
+              .from('travel_cache')
+              .upsert({ ...k, duration_s: got!.duration ?? figure.seconds, duration_traffic_s: got!.traffic, fetched_at: new Date().toISOString() }, { onConflict: 'origin_cell,dest_cell,mode,depart_bucket' });
+            await log('live', figure);
+          } catch (e) {
+            await log('failed', null, `network: ${(e as Error).message}`.slice(0, 300));
           }
         }
       }

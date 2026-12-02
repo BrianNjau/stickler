@@ -218,7 +218,7 @@ a stream of them, and a rest day produces none (`tests/unit/pace.test.ts` simula
   - Only Google's traffic-aware lookups sit behind `commute_assist_on`, which is off until the user turns it on.
   - A missing key, a spent quota or a failed call falls back to the user's own time. Nothing stops a day generating or a block starting.
 - **Google, when it is on.**
-  - Directions only, with no Places autocomplete. Places are saved by hand: a label, plus "use where I am" (expo-location) or a pasted pin.
+  - Google's Routes API (`computeRoutes`, `TRAFFIC_AWARE`), with no Places autocomplete. The Directions API is Legacy, and a new Cloud project cannot enable it. Places are saved by hand: a label, plus "use where I am" (expo-location) or a pasted pin.
   - The request carries a departure time. A past departure is asked at the same time a week on, because traffic is weekly.
   - The traffic-aware duration is used when there is one. Otherwise it is the free-flow time plus a stated 25% buffer, and the UI says which.
   - The cache is shared: 3-decimal cells, mode, a 15-minute departure bucket and a 24-hour TTL. The bucket is keyed on the departure implied by the user's own time, so a Google figure never moves its own key.

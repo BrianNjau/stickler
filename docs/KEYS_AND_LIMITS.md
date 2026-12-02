@@ -1,6 +1,6 @@
 # Keys, quotas and spend caps
 
-Two paid services: Anthropic (plan generation) and Google (Directions, later Places). Both are
+Two paid services: Anthropic (plan generation) and Google (Routes, later Places). Both are
 capped in three places — at the provider, in the Edge Function, and in the database — because any
 one of them alone eventually fails. Set all three before the keys go live.
 
@@ -44,14 +44,15 @@ keeps this affordable.
 
 ---
 
-## 2. Google (Directions, then Places)
+## 2. Google (Routes, then Places)
 
 **At the provider (Google Cloud Console)**
-1. Create a project `stickler`, enable **Directions API** only for now.
-2. **APIs & Services → Credentials → the key → Restrict key**: restrict to Directions API, and
+1. Create a project `stickler`, enable the **Routes API** only for now. (The Directions API is Legacy: a new
+   project cannot enable it. commute-check calls `computeRoutes` since WP9.)
+2. **APIs & Services → Credentials → the key → Restrict key**: restrict to the Routes API, and
    restrict by IP to Supabase's Edge egress if you can obtain it. The key lives only in Supabase
    secrets, never in the app.
-3. **APIs & Services → Quotas**: set *Directions requests per day* to **500** and *per minute per
+3. **APIs & Services → Quotas**: set *Routes (Compute Routes) requests per day* to **500** and *per minute per
    user* to **60**. This is the hard stop — a quota cap refuses requests, a billing alert only
    emails you after the money is gone. Set both.
 4. **Billing → Budgets & alerts**: budget **$10/month**, alerts at 50/90/100%.
@@ -66,7 +67,7 @@ keeps this affordable.
          count(*) filter (where outcome = 'cache') cached from travel_lookups group by 1 order by 1 desc limit 14;
   ```
 
-**Keep the free paths free.** Only call Directions when a day actually has commute legs attached
+**Keep the free paths free.** Only call the Routes API when a day actually has commute legs attached
 and the user has `commute_assist_on`. Default that setting to **off**.
 
 ---
