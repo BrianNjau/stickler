@@ -87,6 +87,8 @@ export interface TodayViewProps {
   takeover?: ReactNode;
   /** Above the hero, when something needs saying now (the behind-pace banner). Flat, never a hero. */
   banner?: ReactNode;
+  /** Nimbus, live (WP7): replaces the day's fixed line when given. */
+  mascot?: ReactNode;
   /** Rendered last in the scroll (dev tools). */
   footer?: ReactNode;
 }
@@ -194,6 +196,7 @@ export function TodayView(props: TodayViewProps) {
     notice,
     takeover,
     banner,
+    mascot,
     footer,
   } = props;
   const [show, setShow] = useState<'left' | 'done'>('left');
@@ -281,7 +284,8 @@ export function TodayView(props: TodayViewProps) {
           )}
         </View>
       )}
-      {day.kind === 'day' && day.line && (
+      {day.kind === 'day' && mascot}
+      {day.kind === 'day' && !mascot && day.line && (
         <MascotBubble key={day.line} persona="nimbus" mood="happy" tint="mint">
           {day.line}
         </MascotBubble>

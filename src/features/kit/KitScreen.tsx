@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -26,6 +27,7 @@ import {
 } from '@/ui';
 
 import { kitCopy } from './copy';
+import { MascotStage } from './Mascots';
 
 const days: StripDay[] = [
   { date: '2026-10-05', weekday: 'Mon', day: 5 },
@@ -37,8 +39,14 @@ const days: StripDay[] = [
   { date: '2026-10-11', weekday: 'Sun', day: 11 },
 ];
 
-/** Dev only: every WP2.7 primitive on one screen, against docs/design/Polish kit. */
+/** Dev only: every WP2.7 primitive on one screen, against docs/design/Polish kit. ?mascots=tour|grid: the WP7 stage. */
 export function KitScreen() {
+  const { mascots } = useLocalSearchParams<{ mascots?: string }>();
+  if (mascots === 'tour' || mascots === 'grid') return <MascotStage mode={mascots} />;
+  return <Kit />;
+}
+
+function Kit() {
   const { theme, hero } = useTheme();
   const [pct, setPct] = useState(0.6);
   const [xp, setXp] = useState(1240);

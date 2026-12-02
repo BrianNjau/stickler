@@ -245,6 +245,7 @@ export const sessionActions = {
     enqueue({ op: 'sessionStart', id, blockId: block.id, at, rounds: plan.rounds, minutes: plan.minutes, preflight: o.preflight, skipped: o.skipped, intent: o.intent });
     track('block_started', { block_id: block.id, preflight: o.preflight, skipped: o.skipped });
     if (o.skipped) track('preflight_skipped', { block_id: block.id });
+    session.cue(o.skipped ? 'preflight_skip' : 'block_start');
     void ensureNotificationPermission().then(() => tick());
     tick();
   },
@@ -320,6 +321,7 @@ export const sessionActions = {
       track('drift_logged', { away_ms: Math.round(awayMs) });
       haptic('drift');
       session.stamp();
+      session.cue('drift');
       session.prompt({ kind: 'snap', drifted: true });
       return;
     }
@@ -339,6 +341,7 @@ export const sessionActions = {
     enqueue({ op: 'receipt', id: newId(), sessionId: s.id, body: body.trim(), source });
     logInterruption(s.id, 'study_trip', awayMs, source);
     session.patchLocal({ lastRecallAt: serverNow() });
+    session.cue('receipt');
     track('receipt_logged', {});
     session.prompt(null);
     tick();
@@ -347,6 +350,7 @@ export const sessionActions = {
   answerAttention(answer: 'yes' | 'no' | 'timeout') {
     const s = currentSession();
     if (s) logInterruption(s.id, 'attention_check', 0, answer);
+    if (answer !== 'timeout') session.cue(answer === 'yes' ? 'attention_yes' : 'attention_no');
     session.prompt(answer === 'no' ? { kind: 'snap', drifted: false } : null);
     tick();
   },
@@ -398,6 +402,8 @@ export const sessionActions = {
     dayActions.toggle(t, minutes);
   },
   toggleTunnel: () => session.patchLocal({ tunnel: !session.get().local.tunnel }),
+  /** Tap the Snitch. */
+  poke: () => session.cue('poke'),
 };
 
 // ── keeping the server's copy current ─────────────────────────────────────────────────────────

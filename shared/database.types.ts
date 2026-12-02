@@ -222,6 +222,7 @@ export type Database = {
           event: string
           humour_level: number
           id: string
+          key: string | null
           persona: Database["public"]["Enums"]["persona"]
           source: string
           user_id: string | null
@@ -237,6 +238,7 @@ export type Database = {
           event: string
           humour_level?: number
           id?: string
+          key?: string | null
           persona: Database["public"]["Enums"]["persona"]
           source?: string
           user_id?: string | null
@@ -251,6 +253,7 @@ export type Database = {
           event?: string
           humour_level?: number
           id?: string
+          key?: string | null
           persona?: Database["public"]["Enums"]["persona"]
           source?: string
           user_id?: string | null

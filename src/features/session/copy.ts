@@ -1,5 +1,5 @@
-// Session words. Data, not literals in components. Mascot lines move to character_lines with the
-// line engine (WP7); until then they live here, PG, and the Snitch mocks the paperwork, never the person.
+// Session words. Data, not literals in components. What the mascots say lives in the line library
+// (src/content/lines.ts), picked by the line engine (src/lib/lines).
 
 export type Persona = 'nimbus' | 'snitch';
 
@@ -158,41 +158,10 @@ export const sessionCopy = {
     goNote: 'Anyone can do five minutes. Even me, and I’m water vapour.',
   },
 
-  lines: {
-    snitch: {
-      watch: [
-        'Observation in progress. Your tab count has been noted.',
-        'I am watching. Professionally.',
-        'Subject appears to be working. Continuing surveillance.',
-        'The paperwork for this block is in order. For now.',
-      ],
-      hot: [
-        'Suspicion is elevated. I have opened a second notebook.',
-        'Several departures on file. The file is getting thick.',
-        'I am not angry. I am documenting.',
-      ],
-      paused: 'Paused. I am still here. Just… resting my eye.',
-      break: 'Micro-break authorised. Three minutes. I am counting.',
-      trip: 'Study trip approved. I have stamped the form.',
-      drift: 'Departure without a permit. It has been filed.',
-      receipt: 'Receipt verified. Filed under “actually learned something”.',
-      clean: 'Block complete. I have nothing to report. This is unusual for me.',
-      attentionYes: 'Noted. Carry on.',
-      attentionNo: 'An honest answer. Rare. Filed with respect.',
-    },
-    nimbus: {
-      watch: ['You’re doing great. I’ll keep the weather nice.', 'Steady as a stratus. Keep going.', 'Look at you, focusing like a cumulonimbus. Which is to say: intensely.'],
-      hot: ['Rough patch? Happens. One small thing next.', 'Let’s reel it back in. Tiny steps.'],
-      paused: 'Paused. Take a breath; I’ll hold the clouds.',
-      break: 'Round done! Stand up, stretch, hydrate. You’re basically a plant.',
-      trip: 'Off to learn something. Bring me back a fact!',
-      drift: 'Wandered off? Welcome back. That’s the skill.',
-      receipt: 'A real receipt. My fluffy little heart.',
-      clean: 'A clean block! I’d rain confetti but I’m trying to cut down.',
-      attentionYes: 'Locked in. Love that for you.',
-      attentionNo: 'Honest answer. Let’s fix it together.',
-    },
-  },
+  // What the mascots say is in the line library (src/content/lines.ts); these label the tile.
+  snitchName: 'The Snitch',
+  snitchSays: 'The Snitch says:',
+  poke: 'The Snitch. Tap to poke it.',
 } as const;
 
 /** "3 min 12 s" / "42 s". */

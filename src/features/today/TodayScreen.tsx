@@ -32,6 +32,8 @@ import { dayPart, localIso, stripDays, weekdayName } from './days';
 import { DevBackendStatus } from './DevBackendStatus';
 import { CatchUpBanner, SweepSheet } from './Pace';
 import { ReviewPrompt } from './ReviewPrompt';
+import { TodayMascot } from './TodayMascot';
+import { nextMoment } from '@/lib/activity';
 import { parseTodayState, todayPreview, xpFor, type PreviewTask, type TodayState } from './preview';
 import { TaskSheet, type Capture } from './sheets';
 import { TodayView, type DayVM, type NextVM, type TodayTaskVM } from './TodayView';
@@ -178,9 +180,13 @@ function LiveToday() {
   // WP8: the pace banner and the sweep, on today only (computed here from the loaded day).
   const paceUi = usePaceView(uid, mode === 'today' ? todayQ.data : undefined, { live });
   const [sweepLine, setSweepLine] = useState<string | null>(null);
+  // WP7: what Nimbus talks about — the last tick, and each visit (a fresh idle line per visit).
+  const [tick, setTick] = useState<{ event: 'task_done' | 'boss_done'; at: number } | null>(null);
+  const [visit, setVisit] = useState(0);
   // Back on Today: refresh the day (a plan started a moment ago, a tick from another device).
   useFocusEffect(
     useCallback(() => {
+      setVisit((v) => v + 1);
       if (!uid) return;
       void queryClient.invalidateQueries({ queryKey: keys.days(uid) });
       void queryClient.invalidateQueries({ queryKey: ['player'] });
@@ -266,9 +272,16 @@ function LiveToday() {
         mode === 'today'
           ? (id) => {
               const t = find(id);
-              if (t) dayActions.toggle(t);
+              if (!t) return;
+              if (!t.done) setTick({ event: t.priority === 'boss' ? 'boss_done' : 'task_done', at: nextMoment() });
+              dayActions.toggle(t);
             }
           : undefined
+      }
+      mascot={
+        mode === 'today' ? (
+          <TodayMascot uid={uid} tick={tick} visit={visit} allDone={allTasks.length > 0 && allTasks.every((t) => t.done)} live={live} override={sweepLine} />
+        ) : null
       }
       onOpenTask={editable ? setOpenTask : undefined}
       onDeleteTask={

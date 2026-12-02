@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,7 @@ import {
   Button,
   elevation,
   glow,
+  HazardStripes,
   MascotBubble,
   radius,
   Ring,
@@ -22,6 +23,7 @@ import {
   size,
   Snitch,
   space,
+  Squish,
   StatNumber,
   TaskCard,
   Text,
@@ -30,15 +32,20 @@ import {
   useMotion,
   useSnitchEnabled,
   useTheme,
+  type NimbusMood,
+  type SnitchMood,
 } from '@/ui';
 import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
+import { useLine, type LineEvent } from '@/lib/lines';
 
 import { sessionCopy as copy } from './copy';
 
 /** The ring's largest size (the artboard); it shrinks to fit shorter phones. */
 const RING = 268;
 const RING_MIN = 144;
+/** The REC bar plus its hazard tape. */
 const REC_HEIGHT = 34;
+const STRIPE = 4;
 const VF_GAP = 8;
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -47,23 +54,27 @@ const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 function RecStrip({ observed, suspicion }: { observed: number; suspicion: number }) {
   const { theme } = useTheme();
+  // The REC bar with its hazard tape underneath (crawling while it records; still under Reduce Motion).
   return (
-    <View
-      style={[styles.rec, { backgroundColor: theme.snitchBg, borderBottomColor: theme.snitch }]}
-      accessible
-      accessibilityLabel={`${copy.observed} ${formatObserved(observed)}. ${copy.suspicion(suspicion)}`}
-    >
-      <View style={[styles.recDot, { backgroundColor: theme.snitch }]} />
-      <Text variant="label" fg={theme.snitch}>
-        {copy.rec}
-      </Text>
-      <Text variant="label" fg={theme.ink2} style={styles.grow} numberOfLines={1}>
-        {copy.observed} {formatObserved(observed)}
-      </Text>
-      <StatNumber value={suspicion} format={(n) => `${n}%`} variant="mono" color="ink2" />
-      <View style={[styles.recBar, { backgroundColor: theme.line }]}>
-        <View style={[styles.recFill, { width: `${suspicion}%`, backgroundColor: theme.snitch }]} />
+    <View>
+      <View
+        style={[styles.rec, { backgroundColor: theme.snitchBg }]}
+        accessible
+        accessibilityLabel={`${copy.observed} ${formatObserved(observed)}. ${copy.suspicion(suspicion)}`}
+      >
+        <View style={[styles.recDot, { backgroundColor: theme.snitch }]} />
+        <Text variant="label" fg={theme.snitch}>
+          {copy.rec}
+        </Text>
+        <Text variant="label" fg={theme.ink2} style={styles.grow} numberOfLines={1}>
+          {copy.observed} {formatObserved(observed)}
+        </Text>
+        <StatNumber value={suspicion} format={(n) => `${n}%`} variant="mono" color="ink2" />
+        <View style={[styles.recBar, { backgroundColor: theme.line }]}>
+          <View style={[styles.recFill, { width: `${suspicion}%`, backgroundColor: theme.snitch }]} />
+        </View>
       </View>
+      <HazardStripes height={STRIPE} a={theme.snitch} b={theme.snitchBg} />
     </View>
   );
 }
@@ -92,23 +103,81 @@ function Vignette({ suspicion, top }: { suspicion: number; top: number }) {
   );
 }
 
-function SnitchTile({ line, hot }: { line: string; hot: boolean }) {
+// Where a finger (or pointer) is, -1…1 from the middle of the screen: the Snitch's eye follows it.
+// Its own little store, so following a finger re-renders the Snitch and nothing else.
+let lookAt: { x: number; y: number } | null = null;
+const lookListeners = new Set<() => void>();
+const setLook = (v: { x: number; y: number } | null) => {
+  lookAt = v;
+  lookListeners.forEach((l) => l());
+};
+const useLook = () =>
+  useSyncExternalStore(
+    (l) => {
+      lookListeners.add(l);
+      return () => lookListeners.delete(l);
+    },
+    () => lookAt,
+    () => lookAt,
+  );
+
+function SnitchTile({ line, mood }: { line: string; mood: SnitchMood }) {
   const { theme } = useTheme();
+  const look = useLook();
   return (
-    <View style={styles.snitchRow} accessible accessibilityLabel={`The Snitch says: ${line}`} accessibilityLiveRegion="polite">
-      <View style={[styles.snitchBubble, { backgroundColor: theme.snitchBg, borderColor: theme.snitch }]}>
+    <View style={styles.snitchRow}>
+      <View
+        style={[styles.snitchBubble, { backgroundColor: theme.snitchBg, borderColor: theme.snitch }]}
+        accessible
+        accessibilityLabel={`${copy.snitchSays} ${line}`}
+        accessibilityLiveRegion="polite"
+      >
         <Text variant="label" fg={theme.snitch}>
-          The Snitch
+          {copy.snitchName}
         </Text>
         <Text variant="mono" fg={theme.ink} style={styles.snitchText}>
           {line}
         </Text>
       </View>
-      {/* The Snitch is its own tile (housing, lens, LED): no second frame around it. */}
+      {/* The Snitch is its own tile (housing, lens, LED): no second frame around it. Tap to poke it. */}
       <View style={[styles.snitchTile, elevation.raised]}>
-        <Snitch mood={hot ? 'angry' : 'watch'} size={64} />
+        <Squish label={copy.poke} onTap={sessionActions.poke}>
+          <Snitch mood={mood} size={64} look={look} />
+        </Squish>
       </View>
     </View>
+  );
+}
+
+/**
+ * The session's mascot and its line, from the line engine: the moment just cued (a drift, a receipt,
+ * an answer, a poke) for a minute, else the phase (paused, break, trip, hot, watching), a fresh line
+ * every five minutes while watching. The Snitch when on; Nimbus, in its own words, when it is off.
+ */
+function SessionMascot({ sessionId, phase, round, observed, hot, onTrip }: { sessionId: string; phase: string; round: number; observed: number; hot: boolean; onTrip: boolean }) {
+  const snitchOn = useSnitchEnabled();
+  const cue = useStore(useSessionStore, (st) => st.cue);
+  const [spent, setSpent] = useState<number | null>(null);
+  useEffect(() => {
+    if (!cue) return;
+    const id = setTimeout(() => setSpent(cue.at), 60_000);
+    return () => clearTimeout(id);
+  }, [cue]);
+  const cued = cue && spent !== cue.at && !(cue.event === 'poke' && !snitchOn) ? cue : null;
+  const event: LineEvent = cued ? cued.event : phase === 'paused' ? 'paused' : phase === 'break' ? 'break' : onTrip ? 'trip' : hot ? 'hot' : 'watch';
+  const slot = cued ? `${sessionId}:cue:${cued.at}` : event === 'watch' || event === 'hot' ? `${sessionId}:${Math.floor(observed / 300_000)}` : `${sessionId}:${phase}:${round}`;
+  const line = useLine(snitchOn ? 'snitch' : 'nimbus', event, slot);
+  if (!line) return null;
+  if (snitchOn && line.persona === 'snitch') {
+    const mood: SnitchMood = phase === 'paused' || phase === 'break' ? 'asleep' : hot || cued?.event === 'drift' || cued?.event === 'poke' ? 'angry' : 'watch';
+    return <SnitchTile line={line.text} mood={mood} />;
+  }
+  const mood: NimbusMood =
+    phase === 'paused' ? 'sleep' : phase === 'break' || cued?.event === 'receipt' || cued?.event === 'attention_yes' ? 'happy' : hot || cued?.event === 'drift' ? 'sad' : 'focus';
+  return (
+    <MascotBubble persona="nimbus" mood={mood} tint="mint">
+      {line.text}
+    </MascotBubble>
   );
 }
 
@@ -255,6 +324,16 @@ function Result({ title }: { title: string }) {
   const result = useStore(useSessionStore, (s) => s.result);
   const { session: s } = useSessionView();
   const drifts = s?.driftCount ?? 0;
+  const snitchOn = useSnitchEnabled();
+  const clean = result?.clean ?? drifts === 0;
+  const said = useLine(snitchOn ? 'snitch' : 'nimbus', clean ? 'block_clean' : 'block_drifted', `result:${s?.id ?? 'none'}`);
+  const verdict = !said ? null : said.persona === 'snitch' ? (
+    <MascotBubble persona="snitch">{said.text}</MascotBubble>
+  ) : (
+    <MascotBubble persona="nimbus" mood={clean ? 'happy' : 'idle'} tint="mint">
+      {said.text}
+    </MascotBubble>
+  );
   if (result?.sprint) {
     // A sprint: one round on one task. The block stays open; the task is the user's to tick.
     return (
@@ -272,6 +351,7 @@ function Result({ title }: { title: string }) {
         <Text variant="small" color="ink3" style={styles.center}>
           {copy.done.sprintTick}
         </Text>
+        {verdict}
         <Button
           label={copy.done.cta}
           onPress={() => {
@@ -314,6 +394,7 @@ function Result({ title }: { title: string }) {
       <Text variant="small" color="ink3" style={styles.center}>
         {copy.done.tick}
       </Text>
+      {verdict}
       <Button
         label={copy.done.cta}
         onPress={() => {
@@ -326,8 +407,6 @@ function Result({ title }: { title: string }) {
 }
 
 // ── the session ────────────────────────────────────────────────────────────────────────────────
-
-const pickLine = (list: readonly string[], observed: number) => list[Math.floor(observed / 300_000) % list.length] ?? list[0] ?? '';
 
 function LiveSession() {
   const { theme } = useTheme();
@@ -344,7 +423,7 @@ function LiveSession() {
   const today = useDay(uid, null);
   const [sheet, setSheet] = useState<'trip' | 'park' | null>(null);
   const glowLevel = useSharedValue(glow.rest / glow.peak);
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   // The app root's insets, not a SafeAreaView: inside an iOS full-screen modal the native view can
   // miss the notch and home bar on its first presentation, which ran the screen off the phone.
   const insets = useSafeAreaInsets();
@@ -377,9 +456,6 @@ function LiveSession() {
   const observed = observedMs(s, now);
   const hot = s.suspicion >= GUARD.hot;
   const watching = snitchOn && !tunnel && (clock.phase === 'running' || clock.phase === 'paused' || clock.phase === 'break');
-  const voice = snitchOn ? copy.lines.snitch : copy.lines.nimbus;
-  const line =
-    clock.phase === 'paused' ? voice.paused : clock.phase === 'break' ? voice.break : onTrip ? voice.trip : pickLine(hot ? voice.hot : voice.watch, observed);
 
   if (clock.phase === 'completed' || clock.phase === 'abandoned') {
     return (
@@ -407,8 +483,15 @@ function LiveSession() {
   const glowBox = { width: glowSize, height: glowSize, left: (ring - glowSize) / 2, top: (ring - glowSize) / 2 };
   const timerSize = { fontSize: Math.round(ring * 0.224), lineHeight: Math.round(ring * 0.246) };
 
+  // The Snitch's eye follows a finger (or a pointer) anywhere on the screen, relative to where it sits.
+  const follow = (x: number, y: number) => setLook({ x: (x - width / 2) / (width / 2), y: (y - (height - insets.bottom - 90)) / (height / 2) });
   return (
-    <View style={[styles.fill, safe, { backgroundColor: theme.focusBg }]}>
+    <View
+      style={[styles.fill, safe, { backgroundColor: theme.focusBg }]}
+      onTouchStart={snitchOn ? (e) => follow(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
+      onTouchMove={snitchOn ? (e) => follow(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
+      onPointerMove={snitchOn ? (e) => follow(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}
+    >
       {watching && <RecStrip observed={observed} suspicion={s.suspicion} />}
       <ScrollView contentContainerStyle={styles.column} contentInsetAdjustmentBehavior="never" bounces={false} showsVerticalScrollIndicator={false}>
         <View style={styles.top}>
@@ -563,7 +646,7 @@ function LiveSession() {
 
         {tunnel && <ParkingLot uid={uid} />}
 
-        {!tunnel && (snitchOn ? <SnitchTile line={line} hot={hot} /> : <MascotBubble persona="nimbus" mood="focus" tint="mint">{line}</MascotBubble>)}
+        {!tunnel && <SessionMascot sessionId={s.id} phase={clock.phase} round={clock.round} observed={observed} hot={hot} onTrip={onTrip} />}
 
         <View style={styles.footer}>
           {/* A sprint is not the block: it ends with its round (or early), never by finishing the block. */}
@@ -614,7 +697,7 @@ const styles = StyleSheet.create({
   // never less than the smallest ring (below that the column scrolls).
   slot: { flexGrow: 1, flexShrink: 0, flexBasis: 0, minHeight: RING_MIN, alignItems: 'center', justifyContent: 'center' },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: REC_HEIGHT, borderBottomWidth: 1 },
+  rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: REC_HEIGHT - STRIPE },
   recDot: { width: 8, height: 8, borderRadius: 4 },
   recBar: { width: 40, height: 4, borderRadius: 2, overflow: 'hidden' },
   recFill: { height: 4 },

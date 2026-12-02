@@ -474,6 +474,25 @@ describe('RLS: users only ever touch their own rows', () => {
     assert.ok(bDays.data?.every((d) => d.closed_at === null), 'none of B’s days were closed');
   });
 
+  // ── WP7: the mascot library and line history (migration 15) ─────────────────────────────────
+
+  test('the line library is readable, history is per user, and nobody can write the library', async () => {
+    const lib = await a.client.from('character_lines').select('id, key').not('key', 'is', null).limit(5);
+    assert.ifError(lib.error);
+    assert.ok((lib.data?.length ?? 0) > 0, 'the library is readable');
+    const lineId = lib.data![0]!.id;
+    const mine = await a.client.from('line_history').insert({ user_id: a.id, line_id: lineId }).select();
+    assert.ifError(mine.error);
+    const forged = await a.client.from('line_history').insert({ user_id: b.id, line_id: lineId }).select();
+    assert.ok(forged.error, 'A cannot record a pick as B');
+    const theirs = await b.client.from('line_history').select('line_id').eq('user_id', a.id);
+    assert.deepEqual(theirs.data ?? [], [], 'B cannot read A’s history');
+    const lib2 = await a.client.from('character_lines').insert({ persona: 'snitch', event: 'watch', body: 'forged' }).select();
+    assert.ok(lib2.error, 'a client cannot add a line to the global library');
+    const edit = await a.client.from('character_lines').update({ body: 'forged' }).eq('id', lineId).select();
+    assert.deepEqual(edit.data ?? [], [], 'a client cannot rewrite a library line');
+  });
+
   // ── WP2.5: the AI ledger and the plan drafter ──────────────────────────────────────────────
 
   test('nobody can write the AI ledger (it holds the weekly and daily caps), or read anyone else’s', async () => {

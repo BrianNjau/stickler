@@ -41,10 +41,6 @@ export const pathCopy = {
     failed: 'That didn’t save. Your connection may have dropped; try again.',
   },
   review: { title: 'Weekly review', line: 'Hours, tasks, skills going quiet, and one honest adjustment.', action: 'Open the review' },
-  weekLine: {
-    snitch: (label: string, xp: number) => `${label}: ${xp} XP this week. The paperwork on this one is getting thin. I checked.`,
-    nimbus: (label: string, xp: number) => `${label} had a quiet week (${xp} XP). One block on it would wake it up.`,
-  },
   loadFailed: { message: 'Your path didn’t load. Your connection dropped on the way.', action: 'Try again' },
   empty: { line: 'No plan yet, so there’s no path to draw. Tell me what you want and I’ll map it.', action: 'Set your first goal' },
 } as const;
