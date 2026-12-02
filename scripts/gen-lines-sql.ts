@@ -1,13 +1,20 @@
-// Generates supabase/migrations/15_mascot_lines.sql from the line library (src/content/lines.ts), so
-// character_lines holds exactly the lines the app speaks, under the same ids. tests/unit/lines.test.ts
-// fails if the two drift apart.
+// Generates the newest lines migration (LINES_MIGRATION) from the line library (src/content/lines.ts),
+// so character_lines holds exactly the lines the app speaks, under the same ids.
+// tests/unit/lines.test.ts fails if the two drift apart.
 //
 //   node --experimental-strip-types scripts/gen-lines-sql.ts
+//
+// When the library changes after its migration has been applied, point LINES_MIGRATION at a new
+// file: the SQL is a full, idempotent replace (upsert every line, delete the ones that left), so the
+// newest migration alone brings any database to the current library. Older ones stay as history.
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 import { LIBRARY } from '../src/content/lines.ts';
 import { DEFAULT_COOLDOWN_MINUTES, lineKey, lineUuid } from '../src/lib/lines/engine.ts';
+
+/** WP7 wrote 15_mascot_lines.sql; WP7.1 (the comedy rewrite) writes this one. */
+export const LINES_MIGRATION = '17_lines_comedy.sql';
 
 const q = (s: string | null | undefined) => (s == null ? 'null' : `'${s.replace(/'/g, "''")}'`);
 
@@ -19,12 +26,13 @@ export function librarySql(): string {
   const ids = LIBRARY.map((l) => `'${lineUuid(lineKey(l))}'`);
   return `-- GENERATED from src/content/lines.ts by scripts/gen-lines-sql.ts. Do not edit by hand.
 --
--- WP7 — the mascot line library. character_lines holds exactly the lines the app speaks, each under
--- an id derived from its key (persona.event.domain.hash-of-words), so a pick recorded in line_history
--- on one device cools the line down on every device. The seed lines of 04_seed.sql are folded into
--- the library (rewritten to the comedy standard) and retired here.
+-- The mascot line library (WP7, rewritten to the comedy standard in WP7.1). character_lines holds
+-- exactly the lines the app speaks, each under an id derived from its key
+-- (persona.event.domain.hash-of-words), so a pick recorded in line_history on one device cools the
+-- line down on every device. A full, idempotent replace: every line is upserted and the lines that
+-- left the library are deleted (their line_history rows go with them).
 --
--- humour_level is the line's tier: 0 Plain (shown only at level 0), 1 Light, 2 Silly, 3 Absurd
+-- humour_level is the line's tier: 0 Plain (shown only at level 0), 1 Light, 2 Silly, 3 Unhinged
 -- (shown from levels 1, 2 and 3 up).
 
 alter table character_lines add column if not exists key text;
@@ -48,7 +56,7 @@ ${ids.map((id) => `    ${id}`).join(',\n')}
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const out = new URL('../supabase/migrations/15_mascot_lines.sql', import.meta.url);
+  const out = new URL(`../supabase/migrations/${LINES_MIGRATION}`, import.meta.url);
   writeFileSync(out, librarySql());
   console.log(`wrote ${LIBRARY.length} lines to ${out.pathname}`);
 }

@@ -256,6 +256,25 @@ A deletion package. The app stops looking like a work in progress.
 
 **Done when:** a release build has no reachable preview; a fresh account from sign-up to its first day shows no demo content; and the check fails on a reintroduced preview route.
 
+## WP7.1 — The comedy rewrite (1 day)
+The line library rewritten to the brief: Family Guy without the cursing, with some Rick and Morty.
+
+- **The content rule protects one target: the user's worth.** No line may call the user lazy, stupid, hopeless, pathetic or a failure, shame them, wish them harm, or curse. Anything else may be as dark, nihilistic or unhinged as the joke needs: the universe, the task, the app, Nimbus, the Snitch.
+  - The test bans judgement words only in a sentence that addresses the user, and tests itself on fixtures: attacks it must catch, and bleak lines it must let through.
+- **Craft, enforced where a test can:**
+  - no exclamation marks;
+  - nothing from motivational stationery;
+  - no task-name puns;
+  - deadpan non-sequiturs, overcommitment, anticlimax, light fourth wall.
+- **The dial is real.**
+  - Plain is short status lines.
+  - Silly is the default (`user_settings.humour_level` defaults to 2).
+  - Unhinged is the multiverse and the tribunal.
+  - From level 2 up, the engine leans towards the user's own tier (`OWN_TIER_LEAN`).
+- **Unchanged:** the same line count in every situation, the same cooldowns, and the database copy generated from the file (`17_lines_comedy.sql`).
+
+**Done when:** the no-repeat and content tests pass with the narrowed rule, and the PR shows twenty lines per mascot per tier.
+
 ---
 
 ## Testing and quality gates

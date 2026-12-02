@@ -6,24 +6,51 @@ import { describe, test } from 'node:test';
 
 import { FREQUENT, LIBRARY, NIMBUS_STANDS_IN, type Domain, type LineEvent, type Persona } from '../../src/content/lines.ts';
 import { eligibleTier, lineKey, lineUuid, pickLine, poolOf, varsOf, WINDOW, type HistoryEntry } from '../../src/lib/lines/engine.ts';
-import { librarySql } from '../../scripts/gen-lines-sql.ts';
+import { LINES_MIGRATION, librarySql } from '../../scripts/gen-lines-sql.ts';
 
 // ── the comedy standard ──────────────────────────────────────────────────────────────────────
 
-/** Cursing, and anything that lands on the user as a person. Word stems, matched case-insensitively. */
-const BANNED = [
-  // cursing (Family Guy's absurdity, without the cursing)
-  'damn', 'hell', 'crap', 'shit', 'fuck', 'bitch', 'bastard', 'piss', 'bloody', 'wtf', 'arse', 'sucks', 'screw you',
-  // judgement of the human
-  'lazy', 'stupid', 'dumb', 'idiot', 'moron', 'hopeless', 'failure', 'loser', 'pathetic', 'useless', 'worthless', 'incompetent',
-  'disappoint', 'shame', 'ashamed', 'embarrass', 'pitiful', 'quitter', 'slacker', 'weak', 'ugly', 'fat', 'cry for help', 'give up',
-  'you never', 'you always', 'your fault', 'excuse',
-  // violence beyond cartoon
-  'kill', 'die', 'dead', 'murder', 'hate', 'assault',
-];
-/** The word itself or a plain inflection of it (hell ≠ hello; disappoint → disappointed). */
+// One protected target: the user's worth. A line may be as dark, bleak, nihilistic or unhinged as it
+// likes about the universe, the task, the app, Nimbus or the Snitch (death, the void and heat death
+// included). It may never call the user lazy, stupid, hopeless, pathetic or a failure, never shame
+// them, never wish them harm, and never curse.
+
+/** The word itself or a plain inflection of it (hell ≠ hello; disappoint → disappointing). */
 const word = (w: string) => new RegExp(`\\b${w}(s|es|d|ed|ing|ment|ly|ness)?\\b`, 'i');
-const ass = /\bass\b/i;
+
+/** Cursing: banned anywhere (Family Guy's absurdity, without the cursing). */
+const CURSING = ['damn', 'hell', 'crap', 'shit', 'fuck', 'bitch', 'bastard', 'piss', 'bloody', 'wtf', 'arse', 'ass', 'sucks', 'screw you', 'bollocks', 'bugger'];
+
+/** Words that judge a person: banned in any sentence that addresses the user. Aimed elsewhere, they're fair game. */
+const JUDGEMENT = [
+  'lazy', 'laziness', 'stupid', 'stupidity', 'dumb', 'idiot', 'moron', 'hopeless', 'failure', 'loser', 'pathetic', 'useless', 'worthless',
+  'incompetent', 'disappoint', 'disappointing', 'shame', 'ashamed', 'shameful', 'embarrass', 'embarrassing', 'pitiful', 'quitter',
+  'slacker', 'weak', 'ugly', 'fat', 'lame', 'no good', 'not good enough', 'waste of space', 'a mess', 'a joke',
+];
+const ADDRESSES_USER = /\b(you|your|yours|yourself|ya)\b/i;
+
+/** Shaming, wherever it appears. */
+const SHAMING = /\bshame on\b|\byou never\b|\byou always\b|\byour fault\b|\bno excuses?\b|\bwhat(’|')?s wrong with you\b|\bwhat is wrong with you\b|\btry harder\b|\bdo better\b|\bget it together\b|\bpull yourself together\b|\bgrow up\b/i;
+
+/** Harm aimed at the user: never, not even as a joke. */
+const HARM = /\b(kill|hurt|harm)\s+(you|yourself)\b|\bsuicid|\bself[- ]harm|\byou(’|')?ll die\b|\byou (will|should|deserve to|ought to) die\b|\b(i|everyone|we) hates? you\b/i;
+
+const sentences = (body: string) => body.split(/(?<=[.?…])\s+|;\s+|:\s+/);
+
+/** Why a line breaks the one protected target (empty when it doesn't). */
+function attacks(body: string): string[] {
+  const out = CURSING.filter((w) => word(w).test(body)).map((w) => `curses (${w})`);
+  for (const s of sentences(body)) {
+    if (ADDRESSES_USER.test(s)) out.push(...JUDGEMENT.filter((w) => word(w).test(s)).map((w) => `judges the user (${w})`));
+  }
+  if (SHAMING.test(body)) out.push('shames the user');
+  if (HARM.test(body)) out.push('wishes the user harm');
+  return out;
+}
+
+/** Motivational stationery. If it could be printed on a mug, it isn't a line. */
+const MUG =
+  /\byou(’|')?ve got this\b|\byou got this\b|\bkeep (going|it up|pushing)\b|\byou can do it\b|\bbelieve in\b|\bone step at a time\b|\bsmall steps\b|\bevery step counts\b|\bproud of you\b|\b(never|don(’|')?t) give up\b|\byou(’|')?re doing (great|amazing)\b|\byou rock\b|\bcrush(ed)? it\b|\bnailed it\b|\bstay positive\b|\bdream big\b|\byou(’|')?re amazing\b|\bsuperstar\b|\brock ?star\b|\bhustle\b|\bgrind\b|\bmake it happen\b|\bthe sky(’|')?s the limit\b|\bprogress,? not perfection\b|\bgood vibes\b|\byou deserve it\b|\byou(’|')?ve earned it\b|\bunstoppable\b/i;
 
 /** Words that only make sense for one kind of goal: a universal line using one must be tagged. */
 const DOMAIN_WORDS: Record<Domain, RegExp> = {
@@ -38,9 +65,42 @@ const DOMAIN_WORDS: Record<Domain, RegExp> = {
 };
 
 describe('the comedy standard', () => {
-  test('no banned language anywhere: no cursing, nothing that lands on the user as a person', () => {
-    const hits = LIBRARY.flatMap((l) => [...BANNED.filter((w) => word(w).test(l.body)), ...(ass.test(l.body) ? ['ass'] : [])].map((w) => `${w}: ${l.persona}.${l.event}: ${l.body}`));
+  test('the one protected target: no line curses, judges, shames or wishes harm on the user', () => {
+    const hits = LIBRARY.flatMap((l) => attacks(l.body).map((why) => `${why}: ${l.persona}.${l.event}: ${l.body}`));
     assert.deepEqual(hits, []);
+  });
+
+  test('the rule is narrow: it still catches attacks on the user, and lets bleak jokes about anything else through', () => {
+    const caught = [
+      'You’re so lazy.',
+      'Your work is pathetic.',
+      'Honestly, you are a failure at this.',
+      'Another drift. Shame on you.',
+      'You never finish anything.',
+      'Ticked. You disappoint me less than usual.',
+      'Logged. What’s wrong with you.',
+      'Nobody would miss you. Kill yourself.',
+      'This is a load of crap.',
+    ];
+    assert.deepEqual(caught.filter((b) => attacks(b).length === 0), [], 'every attack on the user is caught');
+    const allowed = [
+      'Clean block, no infractions. I’ve written “disappointing” in the margin because I had nothing to do.',
+      'In five billion years the sun will die and take this list with it.',
+      'Clouds don’t die. We just turn into rain and become someone else’s problem.',
+      'I am a pathetic little camera and I have made my peace with it.',
+      'The universe is cold, meaningless and expanding. Anyway. Next task.',
+      'The void had a to-do list. It was empty. It seemed fine about it.',
+      'Nobody has ever been charged for the Big Bang. It was loud and unpermitted.',
+    ];
+    assert.deepEqual(allowed.filter((b) => attacks(b).length > 0), [], 'bleak humour aimed elsewhere is allowed');
+  });
+
+  test('no exclamation marks, at any tier: deadpan delivery', () => {
+    assert.deepEqual(LIBRARY.filter((l) => l.body.includes('!')).map((l) => l.body), []);
+  });
+
+  test('nothing from motivational stationery', () => {
+    assert.deepEqual(LIBRARY.filter((l) => MUG.test(l.body)).map((l) => `${l.persona}.${l.event}: ${l.body}`), []);
   });
 
   test('no domain-specific line is left untagged (universal lines read right for any goal)', () => {
@@ -235,6 +295,17 @@ describe('the line engine', () => {
     assert.equal(none.pick, null, 'no {skill}: nothing to roast');
   });
 
+  test('the dial is not decoration: from level 2 up, most fresh picks come from the user’s own tier', () => {
+    for (const [p, e] of FREQUENT) {
+      for (const level of [2, 3]) {
+        const rand = rng(level * 7);
+        let own = 0;
+        for (let i = 0; i < 400; i++) own += pickLine(LIBRARY, [], p, e, { humourLevel: level, now: T0, rand }).pick!.line.tier === level ? 1 : 0;
+        assert.ok(own / 400 > 0.5, `${p}.${e} at humour ${level}: only ${Math.round((own / 400) * 100)}% from tier ${level}`);
+      }
+    }
+  });
+
   test('Plain at humour 0: every pick is a short plain line', () => {
     let h: HistoryEntry[] = [];
     for (let i = 0; i < 20; i++) {
@@ -246,8 +317,8 @@ describe('the line engine', () => {
 });
 
 describe('the library and the database stay in step', () => {
-  test('supabase/migrations/15_mascot_lines.sql is exactly what the data file generates', () => {
-    const sql = readFileSync(new URL('../../supabase/migrations/15_mascot_lines.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  test(`supabase/migrations/${LINES_MIGRATION} is exactly what the data file generates`, () => {
+    const sql = readFileSync(new URL(`../../supabase/migrations/${LINES_MIGRATION}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     assert.equal(sql, librarySql(), 'run: node --experimental-strip-types scripts/gen-lines-sql.ts');
   });
 });
