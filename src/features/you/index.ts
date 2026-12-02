@@ -1,2 +1,2 @@
-// WP2.7: level, XP and streak. WP8 adds skills, the character title and trophies.
+// You: level, XP, streak, skills and trophies, all derived server-side (fn_player).
 export { YouScreen } from './YouScreen';

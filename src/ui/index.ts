@@ -9,7 +9,6 @@ export { Nimbus, type NimbusMood, type NimbusProps } from './mascots/Nimbus';
 export { Snitch, type SnitchMood, type SnitchProps } from './mascots/Snitch';
 export { useMotion, useReducedMotion, type Motion, type MotionBuilders } from './motion';
 export { Pill, PriorityPill, type PillProps, type Priority } from './Pill';
-export { PlaceholderScreen } from './PlaceholderScreen';
 export { Screen } from './Screen';
 export { BackLink, ScreenHeader, type ScreenHeaderProps } from './ScreenHeader';
 export { Segmented, type SegmentedProps } from './Segmented';

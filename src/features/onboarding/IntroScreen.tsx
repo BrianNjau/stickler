@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   Pressable,
@@ -29,8 +30,13 @@ export function IntroScreen() {
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
 
-  // The root guards do the navigating: once the intro is seen, a signed-out user can only be on sign-in.
-  const finish = () => markIntroSeen();
+  // Once the intro is seen, a signed-out user belongs on sign-in. Say so explicitly: left to the guards
+  // alone, the router could land on the next screen of the group (code entry, with no email).
+  const finish = () => {
+    markIntroSeen();
+    // A tick later, so the guards have opened sign-in before the router is asked for it.
+    setTimeout(() => router.replace('/sign-in'), 0);
+  };
 
   const goTo = (i: number) => {
     pager.current?.scrollTo({ x: i * width, animated: !reduced });

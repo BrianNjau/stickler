@@ -39,7 +39,6 @@ export const sessionCopy = {
   loadFailed: { message: 'This session didn’t load. Your connection dropped on the way.', action: 'Try again' },
   idle: { line: 'Nothing is running. Start a block from Today and its timer runs here.', action: 'Go to today' },
   liveCard: { label: 'Running now', back: 'Back to the session' },
-  devPreview: 'Preview a session (dev)',
   infraction: 'INFRACTION LOGGED',
   offlineNote: 'Offline. The clock keeps time; it all syncs when you’re back.',
 

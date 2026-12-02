@@ -1,0 +1,22 @@
+# The release check, failing on a deliberately reintroduced preview (WP11 proof)
+# Reintroduced: app/(tabs)/kit.tsx (a design-kit route) and a ?state= switch in the You screen.
+
+=== pnpm check:release (source) ===
+check-release: 2 problems. Release builds must hold the user's own data and nothing else:
+
+  ✗ app/(tabs)/kit.tsx: a preview, demo or design-kit file ships in the app
+  ✗ src/features/you/YouScreen.tsx: reads the search param "state" (a URL state switch). Allowed: email, fallback, replan
+exit 1
+
+=== node scripts/check-release.mjs dist (release bundle) ===
+check-release: 4 problems. Release builds must hold the user's own data and nothing else:
+
+  ✗ app/(tabs)/kit.tsx: a preview, demo or design-kit file ships in the app
+  ✗ src/features/you/YouScreen.tsx: reads the search param "state" (a URL state switch). Allowed: email, fallback, replan
+  ✗ dist/_expo/static/js/web/kit-17268099802a63bf5c9922efb7d08853.js: a preview, demo or kit route chunk is in the bundle
+  ✗ dist/_expo/static/js/web/entry-7ed9b6eef6a51e7b81aaf419433b8b02.js: routes to "(tabs)/kit.tsx"
+exit 1
+
+=== after reverting ===
+check-release: ok (184 source files): no preview routes, no URL state switches, no design kit, no placeholder copy.
+exit 0

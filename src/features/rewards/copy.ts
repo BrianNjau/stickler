@@ -8,7 +8,7 @@ export const vaultCopy = {
   noneLeft: 'No tokens left. Finish a block to earn the next one.',
   failed: {
     no_tokens: 'That crate needed a token you don’t have yet.',
-    no_rewards: 'The crate is empty: switch a reward on, or add one below.',
+    no_rewards: 'The crate is empty: add a reward below, or switch one on.',
     offline: 'The crate needs a connection to pick. Nothing was spent.',
   },
   prize: {
@@ -21,6 +21,17 @@ export const vaultCopy = {
   rewardsAside: (on: number, all: number) => `${on} of ${all} in the crate`,
   rewardsHint: 'Only rewards switched on go in the crate. Make them things you’d actually look forward to.',
   add: 'Add a reward',
+  empty: 'No rewards yet. The crate only holds what you put in it: things you’d genuinely look forward to.',
+  ideas: 'Some ideas, if you like them',
+  addIdea: (label: string) => `Add “${label}” to your rewards`,
+  suggestions: [
+    'A proper coffee, the expensive one',
+    '20 guilt-free minutes of whatever you scroll',
+    'One episode tonight',
+    'A walk outside with music',
+    'Order the good lunch',
+    'A 20-minute nap, fully horizontal',
+  ],
   sheet: {
     add: 'New reward',
     edit: 'Edit reward',

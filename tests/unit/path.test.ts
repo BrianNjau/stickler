@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { currentStage, destinations, openingDestination, paceOffer, parsePath, parseReview, type WeeklyReview } from '../../src/lib/path/model.ts';
+import { currentStage, paceOffer, parsePath, parseReview, type WeeklyReview } from '../../src/lib/path/model.ts';
 
 const raw = {
   goal: { title: 'Cloud role', why: null },
@@ -46,12 +46,10 @@ test('fn_path parses into tracks, stages with their rules, and the milestone tim
   assert.equal(parsePath({ plan: null }), null, 'no active plan');
 });
 
-test('both Endgame destinations are always there, even when no track feeds one', () => {
+test('the Path holds only what the plan produced: its own tracks, no presets', () => {
   const p = parsePath(raw)!;
-  const [role, build] = destinations(p);
-  assert.deepEqual([role.key, role.done, role.total], ['role', 1, 4]);
-  assert.deepEqual([build.key, build.tracks.length, build.total, build.progress], ['build', 0, 0, 0]);
-  assert.equal(openingDestination(p), 'role');
+  assert.deepEqual(p.tracks.map((t) => t.title), ['Credentials'], 'one track in the plan, one track on the Path');
+  assert.deepEqual(parsePath({ ...raw, tracks: [] })!.tracks, [], 'no tracks: nothing invented');
 });
 
 test('"You are here" is the first unfinished stage; a finished track has none', () => {

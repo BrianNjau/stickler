@@ -173,7 +173,7 @@ function NextHero({ next, done, total, onStart }: { next: NextVM | null; done: n
 /**
  * Today (docs/design/Today · polished): header with the level ring and streak, the day strip, the
  * next block as the screen's one hero, task cards with a Left/Done switch, Nimbus only when there
- * is something to say, and the FAB. Shared by the preview and the live day.
+ * is something to say, and the FAB. The live day only.
  */
 export function TodayView(props: TodayViewProps) {
   const {

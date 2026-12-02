@@ -62,6 +62,8 @@ describe('pace keeper, sprints and the sweep (migration 13)', () => {
 
   after(async () => {
     if (goalId) await client.from('goals').delete().eq('id', goalId);
+    // The test account deletes itself, so a run leaves nothing behind in the project.
+    await client.rpc('fn_delete_account');
     await client.auth.signOut();
   });
 

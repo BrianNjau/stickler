@@ -1,15 +1,14 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 
 import { useAuth } from '@/lib/auth';
 import { newId, queryClient } from '@/lib/day';
 import { track } from '@/lib/events';
-import { deleteReward, openCrate, saveReward, useVault, type Vault } from '@/lib/progress';
+import { deleteReward, openCrate, saveReward, useVault } from '@/lib/progress';
 import { chime, useMotion } from '@/ui';
 
 import { vaultCopy as copy } from './copy';
 import type { CratePhase } from './Crate';
-import { parseVaultState, previewDraw, vaultPreview } from './preview';
 import { VaultView } from './VaultView';
 
 /** The crate stays shaking at least this long, so the rattle reads (skipped under Reduce Motion). */
@@ -47,7 +46,8 @@ function useCrate(draw: (claimId: string) => Promise<{ ok: true; reward: string 
   return { phase, prize, problem, open, done };
 }
 
-function LiveVault() {
+/** The Vault: the user's own tokens, rewards and claims. */
+export function VaultScreen() {
   const { user } = useAuth();
   const uid = user?.id ?? null;
   const q = useVault(uid);
@@ -100,44 +100,4 @@ function LiveVault() {
       onDeleteReward={remove}
     />
   );
-}
-
-/** A design state, fully interactive on local data: the crate can be opened without a server. */
-function PreviewVault({ start }: { start: Vault }) {
-  const [v, setV] = useState(start);
-  const n = useRef(0);
-  const crate = useCrate(async () => {
-    if (v.tokens < 1) return { ok: false, problem: copy.failed.no_tokens };
-    const reward = previewDraw(v, n.current++);
-    setV((cur) => ({ ...cur, tokens: cur.tokens - 1, claims: [{ id: `p${n.current}`, label: reward, claimedAt: '' }, ...cur.claims] }));
-    return { ok: true, reward };
-  });
-  return (
-    <VaultView
-      state={{ kind: 'ready', vault: v }}
-      phase={crate.phase}
-      prize={crate.prize}
-      problem={crate.problem}
-      onOpen={() => void crate.open()}
-      onPrizeDone={crate.done}
-      onSaveReward={async (r) => {
-        setV((cur) => ({
-          ...cur,
-          rewards: r.id ? cur.rewards.map((x) => (x.id === r.id ? { ...x, ...r } : x)) : [...cur.rewards, { id: `n${cur.rewards.length}`, ...r }],
-        }));
-        return true;
-      }}
-      onDeleteReward={async (id) => {
-        setV((cur) => ({ ...cur, rewards: cur.rewards.filter((x) => x.id !== id) }));
-        return true;
-      }}
-    />
-  );
-}
-
-/** The Vault. ?state=new | mid | high shows a design state (development and the screenshots). */
-export function VaultScreen() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
-  const preview = parseVaultState(state);
-  return preview ? <PreviewVault key={preview} start={vaultPreview[preview]} /> : <LiveVault />;
 }

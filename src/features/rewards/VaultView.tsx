@@ -111,8 +111,8 @@ function RewardRow({ r, last, onPress }: { r: Reward; last: boolean; onPress: ()
   );
 }
 
-function Ready({ v, phase, prize, problem, onOpen, onPrizeDone, onEdit }: { v: Vault; onEdit: (e: Editing) => void } & Omit<VaultViewProps, 'state' | 'onSaveReward' | 'onDeleteReward'>) {
-  const { hero, tint } = useTheme();
+function Ready({ v, phase, prize, problem, onOpen, onPrizeDone, onEdit, onSuggest }: { v: Vault; onEdit: (e: Editing) => void; onSuggest: (label: string) => void } & Omit<VaultViewProps, 'state' | 'onSaveReward' | 'onDeleteReward'>) {
+  const { hero, tint, theme } = useTheme();
   const butter = tint('butter');
   const on = v.rewards.filter((r) => r.active).length;
   const busy = phase === 'shaking';
@@ -175,11 +175,35 @@ function Ready({ v, phase, prize, problem, onOpen, onPrizeDone, onEdit }: { v: V
         <Text variant="small" color="ink2">
           {copy.rewardsHint}
         </Text>
-        <Card style={styles.list}>
-          {v.rewards.map((r, i) => (
-            <RewardRow key={r.id} r={r} last={i === v.rewards.length - 1} onPress={() => onEdit({ reward: r })} />
-          ))}
-        </Card>
+        {v.rewards.length > 0 ? (
+          <Card style={styles.list}>
+            {v.rewards.map((r, i) => (
+              <RewardRow key={r.id} r={r} last={i === v.rewards.length - 1} onPress={() => onEdit({ reward: r })} />
+            ))}
+          </Card>
+        ) : (
+          // Nothing is put in the crate for the user: an honest empty state, with ideas they can add.
+          <Card>
+            <Text color="ink2">{copy.empty}</Text>
+            <Text variant="label" color="ink3">
+              {copy.ideas}
+            </Text>
+            <View style={styles.ideas}>
+              {copy.suggestions.map((label) => (
+                <Pressable
+                  key={label}
+                  accessibilityRole="button"
+                  accessibilityLabel={copy.addIdea(label)}
+                  onPress={() => onSuggest(label)}
+                  style={({ pressed }) => [styles.idea, { borderColor: theme.line2, backgroundColor: pressed ? theme.surface2 : theme.surface }]}
+                >
+                  <Plus size={14} color={theme.ink2} />
+                  <Text variant="small">{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </Card>
+        )}
         <Button label={copy.add} variant="secondary" icon={Plus} onPress={() => onEdit({ reward: null })} />
       </View>
 
@@ -222,7 +246,7 @@ export function VaultView(props: VaultViewProps) {
       <Text color="ink2">{copy.intro}</Text>
       {state.kind === 'loading' && <Loading />}
       {state.kind === 'error' && <ErrorState hero message={copy.loadFailed.message} action={{ label: copy.loadFailed.action, onPress: state.retry }} />}
-      {state.kind === 'ready' && <Ready v={state.vault} {...props} onEdit={setEditing} />}
+      {state.kind === 'ready' && <Ready v={state.vault} {...props} onEdit={setEditing} onSuggest={(label) => void props.onSaveReward({ label, weight: 3, active: true })} />}
       <RewardSheet editing={editing} onClose={() => setEditing(null)} onSave={props.onSaveReward} onDelete={props.onDeleteReward} />
     </Screen>
   );
@@ -243,4 +267,6 @@ const styles = StyleSheet.create({
   dot: { width: 10, height: 10, borderRadius: 5 },
   lastRow: { borderBottomWidth: 0 },
   stack: { gap: size.cardGap },
+  ideas: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  idea: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1 },
 });

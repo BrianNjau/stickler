@@ -1,8 +1,5 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-
-import { levelFromXp, xpForLevel } from '@shared/types';
 
 import { useAccount } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
@@ -25,114 +22,18 @@ import { addDays } from '@/lib/plans';
 import { levelProgress, usePlayer } from '@/lib/progress';
 import { sessionActions, useSessionView } from '@/lib/session';
 import { nowIn, timeToMinutes } from '@/lib/time';
-import { Button, LevelUp, skillColors, space, type Priority } from '@/ui';
+import { skillColors, type Priority } from '@/ui';
 
 import { todayCopy as copy } from './copy';
 import { dayPart, localIso, stripDays, weekdayName } from './days';
-import { DevBackendStatus } from './DevBackendStatus';
 import { CatchUpBanner, SweepSheet } from './Pace';
 import { ReviewPrompt } from './ReviewPrompt';
 import { TodayMascot } from './TodayMascot';
 import { nextMoment } from '@/lib/activity';
-import { parseTodayState, todayPreview, xpFor, type PreviewTask, type TodayState } from './preview';
 import { TaskSheet, type Capture } from './sheets';
 import { TodayView, type DayVM, type NextVM, type TodayTaskVM } from './TodayView';
 
 const greetingFor = (name: string | null) => copy.greetingNamed(copy.greeting[dayPart(new Date().getHours())], name);
-
-/** Development-only: the design states (?state= on web), or back to live data. */
-function DevTools({ current }: { current: TodayState | 'live' }) {
-  if (!__DEV__) return null;
-  return (
-    <View style={styles.dev}>
-      <View style={styles.devRow}>
-        {(['live', 'empty', 'loading', 'populated'] as const).map((s) => (
-          <Button
-            key={s}
-            label={s}
-            size="md"
-            block={false}
-            variant={s === current ? 'primary' : 'secondary'}
-            onPress={() => router.setParams({ state: s === 'live' ? undefined : s })}
-          />
-        ))}
-      </View>
-      <DevBackendStatus />
-    </View>
-  );
-}
-
-// ── Preview: the artboard, fully interactive on local state. Nothing is written anywhere. ────
-function PreviewToday({ state, roundSeconds }: { state: TodayState; roundSeconds?: string }) {
-  const today = localIso();
-  const [selected, setSelected] = useState(today);
-  const [tasks, setTasks] = useState<PreviewTask[]>(todayPreview.tasks);
-  const [xp, setXp] = useState(todayPreview.xp);
-  const [levelUp, setLevelUp] = useState<{ from: number; to: number } | null>(null);
-
-  const toggle = (id: string) => {
-    const t = tasks.find((x) => x.id === id);
-    if (!t) return;
-    const gain = t.done ? -xpFor(t.priority) : xpFor(t.priority);
-    const before = levelFromXp(xp);
-    const after = levelFromXp(xp + gain);
-    setTasks((ts) => ts.map((x) => (x.id === id ? { ...x, done: !x.done } : x)));
-    setXp(xp + gain);
-    // Let the tick, the float and the burst land before the takeover.
-    if (after > before) setTimeout(() => setLevelUp({ from: before, to: after }), 900);
-  };
-
-  const backToToday = { label: copy.future('').action, onPress: () => setSelected(today) };
-  const done = tasks.filter((t) => t.done).length;
-  const day: DayVM =
-    state === 'loading'
-      ? { kind: 'loading' }
-      : state === 'empty'
-        ? { kind: 'empty', line: copy.noPlan.line, action: { label: copy.noPlan.action, onPress: () => router.push('/intake') } }
-        : selected < today
-          ? { kind: 'empty', line: copy.past(weekdayName(selected)).line, action: backToToday }
-          : selected > today
-            ? { kind: 'empty', line: copy.future(weekdayName(selected)).line, action: backToToday }
-            : {
-                kind: 'day',
-                next: todayPreview.next,
-                line: todayPreview.lines[done] ?? null,
-                tasks: tasks.map((t) => ({
-                  id: t.id,
-                  title: t.title,
-                  priority: t.priority,
-                  minutes: t.minutes,
-                  done: t.done,
-                  xp: xpFor(t.priority),
-                  color: skillColors[t.skill % skillColors.length]?.solid,
-                })),
-              };
-
-  return (
-    <TodayView
-      greeting={greetingFor(state === 'populated' ? todayPreview.name : null)}
-      title={state === 'populated' ? todayPreview.title : null}
-      xp={state === 'populated' ? xp : 0}
-      // Design preview only (fixture XP, never real data): the curve shared with fn_level.
-      level={state === 'populated' ? levelFromXp(xp) : 1}
-      levelProgress={state === 'populated' ? levelProgress({ xp, levelFloor: xpForLevel(levelFromXp(xp)), levelNext: xpForLevel(levelFromXp(xp) + 1) }) : 0}
-      streak={state === 'populated' ? todayPreview.streak : 0}
-      days={stripDays(today, todayPreview.restDays)}
-      selected={selected}
-      onSelect={setSelected}
-      day={day}
-      onToggle={toggle}
-      // ?roundSeconds=N passes through, so a round can end on camera without a 23-minute wait.
-      onStart={() => router.push('/focus')}
-      captureBlock={todayPreview.next.title}
-      onCapture={(c) => {
-        if (c.kind === 'task') setTasks((ts) => [...ts, { id: `n${ts.length + 1}`, title: c.title, minutes: 15, priority: c.priority, done: false, skill: 2 }]);
-      }}
-      takeover={levelUp && <LevelUp from={levelUp.from} to={levelUp.to} title={copy.levelUp} line={todayPreview.levelUpLine} onClose={() => setLevelUp(null)} />}
-      footer={<DevTools current={state} />}
-    />
-  );
-}
 
 // ── Live ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -158,7 +59,8 @@ function toTasks(blocks: DayBlock[]): TodayTaskVM[] {
 
 type DayMode = 'past' | 'today' | 'tomorrow' | 'later';
 
-function LiveToday() {
+/** Today: the user's own day. */
+export function TodayScreen() {
   const { user } = useAuth();
   const uid = user?.id ?? null;
   const { account } = useAccount();
@@ -322,18 +224,6 @@ function LiveToday() {
           />
         </>
       }
-      footer={<DevTools current="live" />}
     />
   );
 }
-
-
-export function TodayScreen() {
-  const { state, roundSeconds } = useLocalSearchParams<{ state?: string; roundSeconds?: string }>();
-  return state ? <PreviewToday state={parseTodayState(state)} roundSeconds={roundSeconds} /> : <LiveToday />;
-}
-
-const styles = StyleSheet.create({
-  dev: { gap: space.md, marginTop: space.xl },
-  devRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-});

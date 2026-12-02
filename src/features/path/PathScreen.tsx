@@ -1,9 +1,8 @@
-// WP10: the Path — the app's answer to "why am I doing this". The two Endgame destinations at the
-// top (the role that pays like a founder, the build that means you don't need one), the plan's tracks
-// feeding each, every stage with how it completes, "You are here" as the screen's one hero, and the
-// milestone timeline. Ticking a keystone milestone ticks its stage, server-side, and the stage
-// celebration follows (CelebrationLayer).
-import { router, useLocalSearchParams } from 'expo-router';
+// The Path: the app's answer to "why am I doing this", drawn only from the user's own plan — its
+// north star, its tracks (as tabs when there are several), every stage with how it completes, "You
+// are here" as the screen's one hero, and the milestone timeline. Ticking a keystone milestone ticks
+// its stage, server-side, and the stage celebration follows (CelebrationLayer).
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -13,11 +12,7 @@ import {
   completeMilestone,
   completeStage,
   currentStage,
-  destinations,
-  openingDestination,
   usePath,
-  type Destination,
-  type DestinationView,
   type PathData,
   type PathMilestone,
   type PathStage,
@@ -46,7 +41,6 @@ import {
 import { Check, Flag } from '@/ui/icons';
 
 import { pathCopy as copy } from './copy';
-import { parsePathState, pathPreview } from './preview';
 
 type Confirm = { kind: 'milestone'; m: PathMilestone } | { kind: 'stage'; s: PathStage };
 
@@ -69,28 +63,28 @@ function Dot({ done, here, n }: { done: boolean; here: boolean; n: number }) {
   );
 }
 
-/** The two destinations: always both, always first. Selecting one shows the tracks that feed it. */
-function Destinations({ views, selected, onSelect }: { views: DestinationView[]; selected: Destination; onSelect: (d: Destination) => void }) {
+/** The plan's own tracks, as tabs (only when there is more than one). */
+function TrackTabs({ tracks, selected, onSelect }: { tracks: PathTrack[]; selected: string; onSelect: (id: string) => void }) {
   const { theme } = useTheme();
   return (
     <View style={styles.destRow} accessibilityRole="tablist">
-      {views.map((v) => {
-        const on = v.key === selected;
-        const d = copy.destination[v.key];
+      {tracks.map((t) => {
+        const on = t.id === selected;
+        const progress = t.stages.length ? t.done / t.stages.length : 0;
         return (
           <Pressable
-            key={v.key}
+            key={t.id}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={copy.destinationTab(d.tab, v.done, v.total)}
-            onPress={() => onSelect(v.key)}
+            accessibilityLabel={copy.trackTab(t.title, t.done, t.stages.length)}
+            onPress={() => onSelect(t.id)}
             style={[styles.destTab, on ? { backgroundColor: theme.ink, borderColor: theme.ink } : { backgroundColor: theme.surface, borderColor: theme.line2 }]}
           >
-            <Ring value={v.progress} size={34} stroke={4} color={on ? theme.amber : theme.ink3} track={on ? theme.ink2 : theme.line} label={copy.stagesDone(v.done, v.total)}>
+            <Ring value={progress} size={34} stroke={4} color={on ? theme.amber : theme.ink3} track={on ? theme.ink2 : theme.line} label={copy.stagesDone(t.done, t.stages.length)}>
               <View />
             </Ring>
             <Text variant="small" fg={on ? theme.inkOn : theme.ink} style={styles.destText}>
-              {d.tab}
+              {t.title}
             </Text>
           </Pressable>
         );
@@ -99,32 +93,27 @@ function Destinations({ views, selected, onSelect }: { views: DestinationView[];
   );
 }
 
-function DestinationCard({ view }: { view: DestinationView }) {
+/** A track as the plan wrote it: its title, its goal line, its progress. */
+function TrackCard({ track }: { track: PathTrack }) {
   const { theme, tint } = useTheme();
   const sky = tint('sky');
-  const d = copy.destination[view.key];
+  const total = track.stages.length;
   return (
     <Card tint="sky">
-      <Text variant="label" fg={sky.fg}>
-        {d.label}
-      </Text>
       <Text variant="h2" fg={sky.fg} accessibilityRole="header">
-        {d.title}
+        {track.title}
       </Text>
-      <Text variant="small" fg={sky.fg}>
-        {d.line}
-      </Text>
-      {view.total > 0 && (
+      {track.goalLine && (
+        <Text variant="small" fg={sky.fg}>
+          {track.goalLine}
+        </Text>
+      )}
+      {total > 0 && (
         <>
           <View style={[styles.bar, { backgroundColor: theme.surface }]} accessible={false}>
-            <View style={[styles.barFill, { width: `${view.progress * 100}%`, backgroundColor: theme.ink }]} />
+            <View style={[styles.barFill, { width: `${(track.done / total) * 100}%`, backgroundColor: theme.ink }]} />
           </View>
-          <StatNumber value={view.done} format={(n) => copy.stagesDone(n, view.total)} variant="mono" fg={sky.fg} />
-          {view.tracks.length > 1 && (
-            <Text variant="small" fg={sky.fg}>
-              {copy.fedBy(view.tracks.map((t) => t.title))}
-            </Text>
-          )}
+          <StatNumber value={track.done} format={(n) => copy.stagesDone(n, total)} variant="mono" fg={sky.fg} />
         </>
       )}
     </Card>
@@ -356,44 +345,34 @@ function ConfirmSheet({ confirm, onClose }: { confirm: Confirm | null; onClose: 
   );
 }
 
-/** The whole Path for one PathData. `onConfirm` absent: read-only (the design preview). */
-function PathView({ data, onConfirm }: { data: PathData; onConfirm?: (c: Confirm) => void }) {
+/** The whole Path for the user's plan. */
+function PathView({ data, onConfirm }: { data: PathData; onConfirm: (c: Confirm) => void }) {
   const snitchOn = useSnitchEnabled();
-  const views = destinations(data);
-  const [selected, setSelected] = useState<Destination>(() => openingDestination(data));
-  const view = views.find((v) => v.key === selected) ?? views[0];
-  // One hero per screen: "You are here" on the first track of the open destination that has one.
-  const heroTrack = view.tracks.find((t) => currentStage(t));
+  const [selected, setSelected] = useState<string>(() => (data.tracks.find((t) => currentStage(t)) ?? data.tracks[0])?.id ?? '');
+  const track = data.tracks.find((t) => t.id === selected) ?? data.tracks[0] ?? null;
+  const why = data.plan.northStar ?? data.plan.summary ?? data.goal.title;
   const quiet = data.week.length >= 2 ? data.week[0] : null;
   return (
     <View style={styles.column}>
-        <ScreenHeader title={copy.title} />
-        <Text color="ink2">{copy.intro}</Text>
-        {data.plan.northStar && (
-          <Text variant="small" color="ink2">
-            <Text variant="small" style={styles.bold}>
-              {copy.why}
-            </Text>{' '}
-            {data.plan.northStar}
-          </Text>
-        )}
-        <Destinations views={views} selected={selected} onSelect={setSelected} />
-        <DestinationCard view={view} />
-        {view.tracks.length === 0 ? (
-          <MascotBubble persona="nimbus" mood="idle" tint="sky">
-            {copy.notFed(view.key)}
-          </MascotBubble>
-        ) : (
-          view.tracks.map((t) => <TrackStages key={t.id} track={t} heroHere={t.id === heroTrack?.id} showTitle={view.tracks.length > 1} onConfirm={onConfirm} />)
-        )}
-        {data.milestones.length > 0 && <Timeline milestones={data.milestones} onConfirm={onConfirm} />}
-        <Card onPress={() => router.push('/review')} accessibilityLabel={`${copy.review.title}. ${copy.review.line}`} accessibilityHint={copy.review.action}>
-          <Text variant="h3">{copy.review.title}</Text>
-          <Text variant="small" color="ink2">
-            {copy.review.line}
-          </Text>
-        </Card>
-        {quiet && <QuietSkill label={quiet.label} xp={quiet.xp} snitchOn={snitchOn} />}
+      <ScreenHeader title={copy.title} />
+      {why ? <Text color="ink2">{why}</Text> : null}
+      {data.tracks.length > 1 && <TrackTabs tracks={data.tracks} selected={track?.id ?? ''} onSelect={setSelected} />}
+      {track ? (
+        <>
+          <TrackCard track={track} />
+          <TrackStages track={track} heroHere showTitle={false} onConfirm={onConfirm} />
+        </>
+      ) : (
+        <Text color="ink2">{copy.noTracks}</Text>
+      )}
+      {data.milestones.length > 0 && <Timeline milestones={data.milestones} onConfirm={onConfirm} />}
+      <Card onPress={() => router.push('/review')} accessibilityLabel={`${copy.review.title}. ${copy.review.line}`} accessibilityHint={copy.review.action}>
+        <Text variant="h3">{copy.review.title}</Text>
+        <Text variant="small" color="ink2">
+          {copy.review.line}
+        </Text>
+      </Card>
+      {quiet && <QuietSkill label={quiet.label} xp={quiet.xp} snitchOn={snitchOn} />}
     </View>
   );
 }
@@ -423,7 +402,8 @@ function PathSkeleton() {
   );
 }
 
-function LivePath() {
+/** The Path: the user's own plan, or an honest empty state when there is none. */
+export function PathScreen() {
   const { user } = useAuth();
   const uid = user?.id ?? null;
   const q = usePath(uid);
@@ -451,18 +431,6 @@ function LivePath() {
       <ConfirmSheet confirm={confirm} onClose={() => setConfirm(null)} />
     </Screen>
   );
-}
-
-export function PathScreen() {
-  const { state } = useLocalSearchParams<{ state?: string }>();
-  const preview = parsePathState(state);
-  if (preview)
-    return (
-      <Screen>
-        <PathView key={preview} data={pathPreview(preview)} />
-      </Screen>
-    );
-  return <LivePath />;
 }
 
 const styles = StyleSheet.create({

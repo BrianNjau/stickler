@@ -236,6 +236,28 @@ level-up-grade celebration.
 
 ---
 
+## WP11 — The ready state (1 day)
+A deletion package. The app stops looking like a work in progress.
+
+- **No previews or demo surfaces exist in the app at all.** Gone: the `?state=` design previews (Today, Path, Vault, You), `?mascots=tour|grid`, `?roundSeconds`, the `/kit` screen, the Today dev panel and "Replay intro (dev)". Unknown addresses land on a designed not-found screen.
+- **`scripts/check-release.mjs` keeps them out**, in CI before and after the web build. It fails on:
+  - a preview, demo or kit route or file;
+  - a search param outside the allowlist (`email`, `fallback`, `replan`);
+  - `router.setParams`;
+  - `__DEV__` in a route or screen;
+  - placeholder copy.
+  
+  On the release bundle it also fails on preview route chunks, preview route-table entries and preview-only strings.
+- **A new account holds only what the user and their plan make.**
+  - The Path shows the plan's own tracks and north star, with no preset "Track A · Job / Track B · Business" and no fixed intro line.
+  - No rewards are seeded; the Vault offers ideas the user adds themselves (migration 16).
+  - Starter templates stay, because the user explicitly picks one.
+- **Test hygiene:** test accounts delete themselves (`fn_delete_account`), so hosted runs leave nothing behind.
+
+**Done when:** a release build has no reachable preview; a fresh account from sign-up to its first day shows no demo content; and the check fails on a reintroduced preview route.
+
+---
+
 ## Testing and quality gates
 - **Unit:** level curve, rotation scoring, pace and feasibility maths, line picker cooldowns.
 - **Database:** pgTAP or SQL fixtures for every RPC, including double-call idempotency and RLS
