@@ -52,6 +52,9 @@ export const minutesOf = (hhmm: string): number => {
 };
 
 const work = (blocks: readonly PaceBlock[]) => blocks.filter((b) => b.kind !== 'break');
+/** The work blocks pace counts: not one that was over before the day was laid out. */
+const counted = (blocks: readonly PaceBlock[], paceFrom: number | null) =>
+  work(blocks).filter((b) => paceFrom == null || minutesOf(b.end) > paceFrom);
 
 export interface PaceView {
   total: number;
@@ -65,15 +68,20 @@ export interface PaceView {
   expectedPct: number;
 }
 
-/** Where the day stands at `nowMin` (minutes since local midnight): fn_pace's sum, on the device. */
-export function paceAt(blocks: readonly PaceBlock[], nowMin: number): PaceView {
+/**
+ * Where the day stands at `nowMin` (minutes since local midnight): fn_pace's sum, on the device.
+ * `paceFrom` (day_plans.pace_from, in minutes): when the day was laid out inside its window. Nothing
+ * that was already past at that moment counts, so a day is never behind for time that went by before
+ * the plan existed.
+ */
+export function paceAt(blocks: readonly PaceBlock[], nowMin: number, paceFrom: number | null = null): PaceView {
   let total = 0;
   let done = 0;
   let expected = 0;
-  const ws = work(blocks);
+  const ws = counted(blocks, paceFrom);
   for (const b of ws) {
     const n = b.tasks.length;
-    const st = minutesOf(b.start);
+    const st = Math.max(minutesOf(b.start), paceFrom ?? 0);
     const en = minutesOf(b.end);
     total += n;
     done += b.tasks.filter((t) => t.done).length;
@@ -120,11 +128,17 @@ export const sweepMinute = (workdayEnd: number) => Math.min(workdayEnd + SWEEP_A
  * The first minute after `fromMin` at which, if nothing more gets done, the day is behind by three:
  * when a behind-pace nudge would be due. Only inside the workday window. Null: it never gets there.
  */
-export function crossingMinute(blocks: readonly PaceBlock[], fromMin: number, windowStart: number, windowEnd: number): number | null {
+export function crossingMinute(
+  blocks: readonly PaceBlock[],
+  fromMin: number,
+  windowStart: number,
+  windowEnd: number,
+  paceFrom: number | null = null,
+): number | null {
   const last = work(blocks).reduce((m, b) => Math.max(m, minutesOf(b.end)), 0);
   const end = Math.min(windowEnd, last, DAY - 1);
   for (let m = Math.max(fromMin + 1, windowStart); m <= end; m++) {
-    if (paceAt(blocks, m).behind >= BEHIND_AT) return m;
+    if (paceAt(blocks, m, paceFrom).behind >= BEHIND_AT) return m;
   }
   return null;
 }
@@ -183,6 +197,8 @@ export interface DayFacts {
   /** "Call it a day" was pressed (day_plans.closed_at). */
   closed: boolean;
   blocks: readonly PaceBlock[];
+  /** day_plans.pace_from in minutes: pace ignores what was past when the day was laid out. */
+  paceFrom?: number | null;
 }
 
 export interface PlanSettings {
@@ -254,7 +270,7 @@ export function plan(input: { ledger: Ledger; scheduled: readonly Planned[]; day
     if (!settings.notificationsOn || day.restDay || day.closed || open === 0) continue;
 
     const nowMin = day.date === today.date ? today.minutes : -1;
-    const behindNow = paceAt(day.blocks, nowMin).behind;
+    const behindNow = paceAt(day.blocks, nowMin, day.paceFrom ?? null).behind;
     // Caught back up: the next fall behind may nudge again (up to the cap).
     if (behindNow < BEHIND_AT) l.armed = true;
     else if (l.armed) {
@@ -264,7 +280,7 @@ export function plan(input: { ledger: Ledger; scheduled: readonly Planned[]; day
     }
 
     if (l.armed && l.nudges < MAX_NUDGES) {
-      const m = crossingMinute(day.blocks, nowMin, settings.workdayStart, settings.workdayEnd);
+      const m = crossingMinute(day.blocks, nowMin, settings.workdayStart, settings.workdayEnd, day.paceFrom ?? null);
       if (m != null) {
         const at = epochAt(settings.zone, day.date, m);
         if (at > now) schedule.push({ id: `nudge:${day.date}:${l.nudges + 1}`, kind: 'nudge', date: day.date, at, behind: BEHIND_AT });
@@ -285,6 +301,6 @@ export function sweepDue(day: DayFacts | null, settings: PlanSettings, now: numb
   const today = localClock(settings.zone, now);
   if (day.date !== today.date) return false;
   if (openTasks(day.blocks).length === 0) return false;
-  if (!paceAt(day.blocks, today.minutes).started) return false;
+  if (!paceAt(day.blocks, today.minutes, day.paceFrom ?? null).started) return false;
   return today.minutes >= sweepMinute(settings.workdayEnd);
 }

@@ -45,6 +45,14 @@ describe('the day generator (migration 09)', () => {
     const { data, error } = await client.auth.signInAnonymously();
     assert.ifError(error);
     uid = data.user!.id;
+    // These tests are about how a day fills its window, so the account lives where it is 05:00 now:
+    // before every window below. (A day made once its window has begun starts from now instead:
+    // migration 18, tests/rls/dayStart.test.ts.)
+    const utc = new Date().getUTCHours();
+    let h = (((5 - utc) % 24) + 24) % 24;
+    if (h > 14) h -= 24;
+    const zone = h === 0 ? 'Etc/GMT' : h > 0 ? `Etc/GMT-${h}` : `Etc/GMT+${-h}`;
+    assert.ifError((await client.from('profiles').update({ timezone: zone }).eq('id', uid)).error);
     // A brand-new account: defaults are a 120-minute capacity, 08:00–18:00.
     const goal = await client.from('goals').insert({ user_id: uid, raw_input: 'day generator test', title: 'day-test' }).select('id').single();
     assert.ifError(goal.error);

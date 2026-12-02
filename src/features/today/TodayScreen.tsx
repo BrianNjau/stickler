@@ -140,7 +140,13 @@ export function TodayScreen() {
           ? { kind: 'loading' }
           : q.data.kind === 'noPlan'
             ? { kind: 'empty', line: copy.noPlan.line, action: { label: copy.noPlan.action, onPress: () => router.push('/intake') } }
-            : q.data.kind === 'none' || (mode === 'past' && blocks.length === 0)
+            : mode === 'today' && q.data.kind === 'day' && blocks.length === 0
+              ? {
+                  kind: 'empty',
+                  line: copy.startsTomorrow((settings?.workday_start ?? '08:00').slice(0, 5)).line,
+                  action: { label: copy.startsTomorrow('').action, onPress: () => setSelected(addDays(todayIso, 1)) },
+                }
+              : q.data.kind === 'none' || (mode === 'past' && blocks.length === 0)
               ? { kind: 'empty', line: (mode === 'past' ? copy.past : copy.future)(weekdayName(date)).line, action: backToToday }
               : { kind: 'day', next: mode === 'today' ? nextVm(now) : null, tasks: toTasks(blocks), line: mode === 'today' ? sweepLine : null };
 

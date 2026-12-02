@@ -18,6 +18,8 @@ export async function createGoal(uid: string, rawInput: string): Promise<GoalRow
 export interface GoalPatch {
   raw_input?: string;
   why?: string | null;
+  /** What finishing gets the user, in their own words (cleanDestination first). */
+  destination?: string | null;
   horizon?: GoalHorizon;
   constraints?: GoalConstraints;
 }
@@ -30,6 +32,7 @@ export async function updateGoal(goalId: string, patch: GoalPatch): Promise<Goal
     update.title = titleFrom(patch.raw_input);
   }
   if (patch.why !== undefined) update.why = patch.why;
+  if (patch.destination !== undefined) update.destination = patch.destination;
   if (patch.horizon !== undefined) update.horizon = patch.horizon;
   if (patch.constraints !== undefined) update.constraints = patch.constraints;
   const { data, error } = await requireSupabase().from('goals').update(update).eq('id', goalId).select().single();

@@ -40,7 +40,8 @@ export interface PathTrack {
 }
 
 export interface PathData {
-  goal: { title: string; why: string | null };
+  /** destination: what finishing gets the user, in their own words; null until they have said. */
+  goal: { id: string; title: string; why: string | null; destination: string | null };
   plan: { summary: string | null; northStar: string | null };
   tracks: PathTrack[];
   milestones: PathMilestone[];
@@ -104,12 +105,18 @@ export function parsePath(j: J): PathData | null {
   const week = Object.entries(o(root.week)).map(([key, xp]) => ({ key, label: labels.get(key) || key, xp: n(xp) }));
   for (const [key, label] of labels) if (key && !week.some((w) => w.key === key)) week.push({ key, label, xp: 0 });
   return {
-    goal: { title: s(o(root.goal).title) ?? '', why: s(o(root.goal).why) },
+    goal: { id: s(o(root.goal).id) ?? '', title: s(o(root.goal).title) ?? '', why: s(o(root.goal).why), destination: s(o(root.goal).destination) },
     plan: { summary: s(o(root.plan).summary), northStar: s(o(root.plan).north_star) },
     tracks,
     milestones,
     week: week.sort((x, y) => x.xp - y.xp || x.label.localeCompare(y.label)),
   };
+}
+
+/** Every track's progress toward the destination, and the whole plan's. */
+export function towardDestination(tracks: readonly PathTrack[]): { tracks: { id: string; title: string; done: number; of: number }[]; done: number; of: number } {
+  const rows = tracks.map((t) => ({ id: t.id, title: t.title, done: t.done, of: t.stages.length }));
+  return { tracks: rows, done: rows.reduce((n, r) => n + r.done, 0), of: rows.reduce((n, r) => n + r.of, 0) };
 }
 
 /** "You are here": the first unfinished stage of a track (null: the track is complete). */

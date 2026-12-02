@@ -1,0 +1,73 @@
+# The generated-files check (pnpm check:generated, the CI 'Generated files' job), failing on deliberately stale files.
+
+=== 1. shared/database.types.ts with one line changed (fn_delete_account's Returns) ===
+✗ shared/database.types.ts is stale: 1 line differs from the linked Supabase project (supabase gen types typescript).
+  line 1604:
+    committed: "        Returns: void"
+    generated: "        Returns: undefined"
+  Regenerate it: node --experimental-strip-types scripts/check-generated.ts --write types
+✓ supabase/migrations/17_lines_comedy.sql matches src/content/lines.ts (scripts/gen-lines-sql.ts)
+✓ AGENT_TASKS.md matches docs/AGENT_TASKS.md (the root copy mirrors it)
+✓ PROJECT_BRIEF.md matches docs/PROJECT_BRIEF.md (the root copy mirrors it)
+
+check-generated: 1 of 4 generated files failed: stale, or not generated.
+exit 1
+
+=== 2. shared/database.types.ts committed empty (what WP11 merged) ===
+✗ shared/database.types.ts is stale: 2133 lines differ from the linked Supabase project (supabase gen types typescript).
+  line 1:
+    committed: ""
+    generated: "export type Json ="
+  line 2:
+    committed: (missing)
+    generated: "  | string"
+  line 3:
+    committed: (missing)
+    generated: "  | number"
+  line 4:
+    committed: (missing)
+    generated: "  | boolean"
+  line 5:
+    committed: (missing)
+    generated: "  | null"
+  line 6:
+    committed: (missing)
+    generated: "  | { [key: string]: Json | undefined }"
+  line 7:
+    committed: (missing)
+    generated: "  | Json[]"
+  line 8:
+    committed: (missing)
+    generated: ""
+  Regenerate it: node --experimental-strip-types scripts/check-generated.ts --write types
+
+check-generated: 1 of 1 generated file failed: stale, or not generated.
+exit 1
+
+=== 3. the line library edited without regenerating its migration ===
+✗ supabase/migrations/17_lines_comedy.sql is stale: 2 lines differ from src/content/lines.ts (scripts/gen-lines-sql.ts).
+  line 375:
+    committed: "  ('64f72b01-7b80-4fab-8dbd-c477ded42d05', 'snitch.drift.all.9f4eec0c', 'snitch', 'drift', null, 'Infraction logged.', 1, 120, 1, 'library', true),"
+    generated: "  ('584f8ab8-8802-47ae-b738-41928ddc12a4', 'snitch.drift.all.3bfff7ea', 'snitch', 'drift', null, 'Infraction logged. Twice.', 1, 120, 1, 'library', true),"
+  line 859:
+    committed: "    '64f72b01-7b80-4fab-8dbd-c477ded42d05',"
+    generated: "    '584f8ab8-8802-47ae-b738-41928ddc12a4',"
+  Regenerate it: node --experimental-strip-types scripts/check-generated.ts --write lines
+
+check-generated: 1 of 1 generated file failed: stale, or not generated.
+exit 1
+
+=== 4. no credentials for the linked project: it fails, it does not skip ===
+✗ shared/database.types.ts: could not be generated from the linked Supabase project (supabase gen types typescript).
+  supabase gen types typescript --project-id not-a-project failed (1). Is SUPABASE_ACCESS_TOKEN set?
+check-generated: 1 of 1 generated file failed: stale, or not generated.
+exit 1
+
+=== after restoring ===
+✓ shared/database.types.ts matches the linked Supabase project (supabase gen types typescript)
+✓ supabase/migrations/17_lines_comedy.sql matches src/content/lines.ts (scripts/gen-lines-sql.ts)
+✓ AGENT_TASKS.md matches docs/AGENT_TASKS.md (the root copy mirrors it)
+✓ PROJECT_BRIEF.md matches docs/PROJECT_BRIEF.md (the root copy mirrors it)
+
+check-generated: all 4 generated files match their sources.
+exit 0

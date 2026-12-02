@@ -1,6 +1,8 @@
-// The Path: the app's answer to "why am I doing this", drawn only from the user's own plan — its
-// north star, its tracks (as tabs when there are several), every stage with how it completes, "You
-// are here" as the screen's one hero, and the milestone timeline. Ticking a keystone milestone ticks
+// The Path: the app's answer to "why am I doing this", drawn only from the user's own plan and words
+// — the destination at the top (what finishing gets them, as they said it; asked once in place if
+// their goal predates the question), every track feeding into it with its progress, the tracks as
+// tabs when there are several, every stage with how it completes, "You are here" as the screen's one
+// hero, and the milestone timeline. Ticking a keystone milestone ticks
 // its stage, server-side, and the stage celebration follows (CelebrationLayer).
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -12,6 +14,7 @@ import {
   completeMilestone,
   completeStage,
   currentStage,
+  towardDestination,
   usePath,
   type PathData,
   type PathMilestone,
@@ -40,6 +43,7 @@ import {
 } from '@/ui';
 import { Check, Flag } from '@/ui/icons';
 
+import { DestinationAsk, destinationCopy } from '../destination';
 import { pathCopy as copy } from './copy';
 
 type Confirm = { kind: 'milestone'; m: PathMilestone } | { kind: 'stage'; s: PathStage };
@@ -90,6 +94,46 @@ function TrackTabs({ tracks, selected, onSelect }: { tracks: PathTrack[]; select
         );
       })}
     </View>
+  );
+}
+
+/** The destination every track feeds into, in the user's own words, with each track's way toward it. */
+function DestinationCard({ destination, tracks }: { destination: string; tracks: PathTrack[] }) {
+  const { theme, tint } = useTheme();
+  const butter = tint('butter');
+  const toward = towardDestination(tracks);
+  return (
+    <Card tint="butter">
+      <Text variant="label" fg={butter.fg}>
+        {destinationCopy.card}
+      </Text>
+      <Text variant="h2" fg={butter.fg} accessibilityRole="header">
+        {destination}
+      </Text>
+      {toward.tracks.length > 0 && (
+        <View style={styles.toward}>
+          <Text variant="small" fg={butter.fg}>
+            {destinationCopy.feeds(toward.tracks.length)}
+          </Text>
+          {toward.tracks.map((t) => (
+            <View key={t.id} style={styles.towardRow} accessible accessibilityLabel={`${t.title}: ${destinationCopy.toward(t.done, t.of)}`}>
+              <View style={styles.towardHead}>
+                <Text variant="small" fg={butter.fg} style={[styles.grow, styles.bold]}>
+                  {t.title}
+                </Text>
+                <Text variant="mono" fg={butter.fg}>
+                  {t.done}/{t.of}
+                </Text>
+              </View>
+              <View style={[styles.bar, { backgroundColor: theme.surface }]}>
+                <View style={[styles.barFill, { width: `${t.of ? (t.done / t.of) * 100 : 0}%`, backgroundColor: theme.ink }]} />
+              </View>
+            </View>
+          ))}
+          <StatNumber value={toward.done} format={(n) => destinationCopy.toward(n, toward.of)} variant="mono" fg={butter.fg} />
+        </View>
+      )}
+    </Card>
   );
 }
 
@@ -350,12 +394,16 @@ function PathView({ data, onConfirm }: { data: PathData; onConfirm: (c: Confirm)
   const snitchOn = useSnitchEnabled();
   const [selected, setSelected] = useState<string>(() => (data.tracks.find((t) => currentStage(t)) ?? data.tracks[0])?.id ?? '');
   const track = data.tracks.find((t) => t.id === selected) ?? data.tracks[0] ?? null;
-  const why = data.plan.northStar ?? data.plan.summary ?? data.goal.title;
   const quiet = data.week.length >= 2 ? data.week[0] : null;
   return (
     <View style={styles.column}>
       <ScreenHeader title={copy.title} />
-      {why ? <Text color="ink2">{why}</Text> : null}
+      {/* The answer to "why am I doing this" is the user's, never the plan's: asked once if missing. */}
+      {data.goal.destination ? (
+        <DestinationCard destination={data.goal.destination} tracks={data.tracks} />
+      ) : data.goal.id ? (
+        <DestinationAsk goalId={data.goal.id} />
+      ) : null}
       {data.tracks.length > 1 && <TrackTabs tracks={data.tracks} selected={track?.id ?? ''} onSelect={setSelected} />}
       {track ? (
         <>
@@ -439,6 +487,9 @@ const styles = StyleSheet.create({
   bold: { fontWeight: '600' },
   // Screen spaces its own children; a view that renders many cards needs the same gap inside.
   column: { gap: size.cardGap },
+  toward: { gap: space.sm },
+  towardRow: { gap: space.xs },
+  towardHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   section: { gap: space.md },
   track: { gap: size.cardGap },
   trackHead: { gap: space.xs },

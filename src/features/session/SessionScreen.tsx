@@ -32,6 +32,7 @@ import {
   useMotion,
   useSnitchEnabled,
   useTheme,
+  bubbleCopy,
   type NimbusMood,
   type SnitchMood,
 } from '@/ui';
@@ -39,10 +40,8 @@ import { BookOpen, CircleParking, Pause, Play, X } from '@/ui/icons';
 import { useLine, type LineEvent } from '@/lib/lines';
 
 import { sessionCopy as copy } from './copy';
+import { CLOSE_SIZE, lineFit, PAUSE_HEIGHT, ringFor } from './layout';
 
-/** The ring's largest size (the artboard); it shrinks to fit shorter phones. */
-const RING = 268;
-const RING_MIN = 144;
 /** The REC bar plus its hazard tape. */
 const REC_HEIGHT = 34;
 const STRIPE = 4;
@@ -121,24 +120,34 @@ const useLook = () =>
     () => lookAt,
   );
 
-function SnitchTile({ line, mood }: { line: string; mood: SnitchMood }) {
+function SnitchTile({ line, mood, maxLines, truncated }: { line: string; mood: SnitchMood; maxLines: number; truncated: boolean }) {
   const { theme } = useTheme();
   const look = useLook();
+  // The line yields, never the ring or the controls: clamped to its box, a tap reads it all.
+  const [expanded, setExpanded] = useState(false);
   return (
     <View style={styles.snitchRow}>
-      <View
+      <Pressable
+        disabled={!truncated}
+        onPress={() => setExpanded((e) => !e)}
         style={[styles.snitchBubble, { backgroundColor: theme.snitchBg, borderColor: theme.snitch }]}
         accessible
         accessibilityLabel={`${copy.snitchSays} ${line}`}
+        accessibilityHint={truncated ? bubbleCopy.hint : undefined}
         accessibilityLiveRegion="polite"
       >
         <Text variant="label" fg={theme.snitch}>
           {copy.snitchName}
         </Text>
-        <Text variant="mono" fg={theme.ink} style={styles.snitchText}>
+        <Text variant="mono" fg={theme.ink} style={styles.snitchText} numberOfLines={expanded ? undefined : maxLines}>
           {line}
         </Text>
-      </View>
+        {truncated && (
+          <Text variant="label" fg={theme.ink3}>
+            {expanded ? bubbleCopy.less : bubbleCopy.more}
+          </Text>
+        )}
+      </Pressable>
       {/* The Snitch is its own tile (housing, lens, LED): no second frame around it. Tap to poke it. */}
       <View style={[styles.snitchTile, elevation.raised]}>
         <Squish label={copy.poke} onTap={sessionActions.poke}>
@@ -167,15 +176,17 @@ function SessionMascot({ sessionId, phase, round, observed, hot, onTrip }: { ses
   const event: LineEvent = cued ? cued.event : phase === 'paused' ? 'paused' : phase === 'break' ? 'break' : onTrip ? 'trip' : hot ? 'hot' : 'watch';
   const slot = cued ? `${sessionId}:cue:${cued.at}` : event === 'watch' || event === 'hot' ? `${sessionId}:${Math.floor(observed / 300_000)}` : `${sessionId}:${phase}:${round}`;
   const line = useLine(snitchOn ? 'snitch' : 'nimbus', event, slot);
+  const { width, fontScale } = useWindowDimensions();
   if (!line) return null;
+  const fit = lineFit(line.text, line.persona, { width, fontScale });
   if (snitchOn && line.persona === 'snitch') {
     const mood: SnitchMood = phase === 'paused' || phase === 'break' ? 'asleep' : hot || cued?.event === 'drift' || cued?.event === 'poke' ? 'angry' : 'watch';
-    return <SnitchTile line={line.text} mood={mood} />;
+    return <SnitchTile key={line.text} line={line.text} mood={mood} maxLines={fit.maxLines} truncated={fit.truncated} />;
   }
   const mood: NimbusMood =
     phase === 'paused' ? 'sleep' : phase === 'break' || cued?.event === 'receipt' || cued?.event === 'attention_yes' ? 'happy' : hot || cued?.event === 'drift' ? 'sad' : 'focus';
   return (
-    <MascotBubble persona="nimbus" mood={mood} tint="mint">
+    <MascotBubble key={line.text} persona="nimbus" mood={mood} tint="mint" maxLines={fit.maxLines} truncated={fit.truncated}>
       {line.text}
     </MascotBubble>
   );
@@ -428,10 +439,6 @@ function LiveSession() {
   // miss the notch and home bar on its first presentation, which ran the screen off the phone.
   const insets = useSafeAreaInsets();
   const safe = { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
-  // The ring's slot is a flex child that takes whatever height the rest of the screen leaves; its
-  // measured height sizes the ring. One layout pass, no feedback loop, so late-arriving content
-  // (today's tasks, the REC strip, the modal settling its frame) can't leave it stale.
-  const [slot, setSlot] = useState(0);
 
   // A round ending in front of the user: the glow brightens 20% → 32% and settles (the ring pulses).
   useEffect(() => {
@@ -475,9 +482,9 @@ function LiveSession() {
 
   const isBreak = clock.phase === 'break';
   const paused = clock.phase === 'paused';
-  // One screen, as drawn: the ring takes what the phone has left after everything else. Below
-  // RING_MIN the column scrolls instead of shrinking further (an iPhone SE).
-  const ring = Math.round(Math.max(RING_MIN, Math.min(RING, width - size.gutter * 2, slot || RING_MIN)));
+  // The ring's size comes from the screen alone (layout.ts): no text size, no mascot line, nothing
+  // that arrives late can shrink it. What doesn't fit scrolls; the mascot's line clamps instead.
+  const ring = ringFor({ width, height, insets });
   const glowSize = Math.round(ring * 1.42);
   const ringBox = { width: ring, height: ring };
   const glowBox = { width: glowSize, height: glowSize, left: (ring - glowSize) / 2, top: (ring - glowSize) / 2 };
@@ -534,33 +541,32 @@ function LiveSession() {
           ) : null}
         </View>
 
-        {/* The hero: the ring, on its glow, centred in the height the rest of the screen leaves. Drawn
-            once the slot is measured, so the ring never mounts at one size and resizes. */}
-        <View style={styles.slot} onLayout={(e) => setSlot(Math.floor(e.nativeEvent.layout.height))}>
-          {slot > 0 && (
-            <View style={[styles.ringSlot, ringBox]} testID="hero">
-              <Animated.View style={[styles.glow, glowBox, glowStyle]} pointerEvents="none">
-                <SessionGlow size={glowSize} intensity={glow.peak} />
-              </Animated.View>
-              <Ring
-                value={1 - clock.progress}
-                size={ring}
-                stroke={ring >= 220 ? 14 : 11}
-                color={isBreak ? theme.good : paused ? theme.ink3 : 'live'}
-                track={theme.focusCard}
-                knob={theme.ink}
-                pulse={pulse}
-                label={`${formatClock(clock.remainingMs)} ${isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}`}
-              >
-                <Text style={[styles.timer, timerSize]} fg={theme.ink} accessibilityElementsHidden importantForAccessibility="no">
-                  {formatClock(clock.remainingMs)}
-                </Text>
-                <Text variant="label" color="ink3">
-                  {isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}
-                </Text>
-              </Ring>
-            </View>
-          )}
+        {/* The hero: the ring, on its glow, at a size fixed by the screen, centred in what is left. */}
+        <View style={[styles.slot, { minHeight: ring }]}>
+          <View style={[styles.ringSlot, ringBox]} testID="hero">
+            <Animated.View style={[styles.glow, glowBox, glowStyle]} pointerEvents="none">
+              <SessionGlow size={glowSize} intensity={glow.peak} />
+            </Animated.View>
+            <Ring
+              value={1 - clock.progress}
+              size={ring}
+              stroke={ring >= 220 ? 14 : 11}
+              color={isBreak ? theme.good : paused ? theme.ink3 : 'live'}
+              track={theme.focusCard}
+              knob={theme.ink}
+              pulse={pulse}
+              label={`${formatClock(clock.remainingMs)} ${isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}`}
+            >
+              {/* Drawn to the ring's size, which is fixed: the digits don't scale with the text size
+                  (they'd overflow it). VoiceOver reads the time from the ring's label. */}
+              <Text style={[styles.timer, timerSize]} fg={theme.ink} allowFontScaling={false} accessibilityElementsHidden importantForAccessibility="no">
+                {formatClock(clock.remainingMs)}
+              </Text>
+              <Text variant="label" color="ink3" maxFontSizeMultiplier={1.3} numberOfLines={1}>
+                {isBreak ? copy.breakLabel : paused ? copy.paused : copy.leftInRound}
+              </Text>
+            </Ring>
+          </View>
         </View>
 
         {waiting && (
@@ -608,7 +614,7 @@ function LiveSession() {
         ) : (
           <>
             <View style={styles.controls}>
-              <Button label={paused ? copy.resume : copy.pause} icon={paused ? Play : Pause} variant="live" onPress={paused ? sessionActions.resume : sessionActions.pause} style={styles.grow} />
+              <Button label={paused ? copy.resume : copy.pause} icon={paused ? Play : Pause} variant="live" onPress={paused ? sessionActions.resume : sessionActions.pause} style={styles.pause} />
               {!tunnel && <Button label={copy.distracted} variant="secondary" block={false} onPress={sessionActions.openSnapOut} />}
             </View>
             <View style={styles.controls}>
@@ -695,7 +701,9 @@ const styles = StyleSheet.create({
   column: { flexGrow: 1, width: '100%', maxWidth: 480, alignSelf: 'center', paddingHorizontal: size.gutter, paddingBottom: space.sm, gap: space.md },
   // Basis 0 so the ring inside never props the slot open: the slot is exactly the leftover height,
   // never less than the smallest ring (below that the column scrolls).
-  slot: { flexGrow: 1, flexShrink: 0, flexBasis: 0, minHeight: RING_MIN, alignItems: 'center', justifyContent: 'center' },
+  // The ring's box: its size is fixed (layout.ts); any spare height centres it, nothing shrinks it.
+  slot: { flexGrow: 1, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  pause: { flex: 1, minHeight: PAUSE_HEIGHT, flexShrink: 0 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   rec: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: size.gutter, minHeight: REC_HEIGHT - STRIPE },
   recDot: { width: 8, height: 8, borderRadius: 4 },
@@ -709,12 +717,13 @@ const styles = StyleSheet.create({
   bl: { bottom: 0, left: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomLeftRadius: 10 },
   br: { bottom: 0, right: 0, borderLeftWidth: 0, borderTopWidth: 0, borderBottomRightRadius: 10 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: space.md, gap: space.sm },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  tunnel: { minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
+  tunnel: { flexShrink: 1, minHeight: size.hit, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
   pipsRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   pip: { width: 22, height: 5, borderRadius: 3 },
   pipText: { marginLeft: space.sm },
-  close: { width: size.hit, height: size.hit, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  // The exit never shrinks, whatever the text size does to the tunnel label beside it.
+  close: { width: CLOSE_SIZE, height: CLOSE_SIZE, flexShrink: 0, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   ringSlot: { alignSelf: 'center', alignItems: 'center', justifyContent: 'center' },
   glow: { position: 'absolute' },
   timer: { fontFamily: 'IBMPlexMono_600SemiBold', fontSize: 60, lineHeight: 66, letterSpacing: -1.2, fontVariant: ['tabular-nums'] },

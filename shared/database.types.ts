@@ -328,6 +328,7 @@ export type Database = {
           generator: string
           id: string
           local_date: string
+          pace_from: string | null
           plan_id: string | null
           timezone: string
           user_id: string
@@ -340,6 +341,7 @@ export type Database = {
           generator?: string
           id?: string
           local_date: string
+          pace_from?: string | null
           plan_id?: string | null
           timezone: string
           user_id: string
@@ -351,6 +353,7 @@ export type Database = {
           generator?: string
           id?: string
           local_date?: string
+          pace_from?: string | null
           plan_id?: string | null
           timezone?: string
           user_id?: string
@@ -479,6 +482,7 @@ export type Database = {
         Row: {
           constraints: NonNullable<Json>
           created_at: string
+          destination: string | null
           domain: Database["public"]["Enums"]["goal_domain"]
           horizon: Database["public"]["Enums"]["goal_horizon"]
           id: string
@@ -493,6 +497,7 @@ export type Database = {
         Insert: {
           constraints?: NonNullable<Json>
           created_at?: string
+          destination?: string | null
           domain?: Database["public"]["Enums"]["goal_domain"]
           horizon?: Database["public"]["Enums"]["goal_horizon"]
           id?: string
@@ -506,6 +511,7 @@ export type Database = {
         Update: {
           constraints?: NonNullable<Json>
           created_at?: string
+          destination?: string | null
           domain?: Database["public"]["Enums"]["goal_domain"]
           horizon?: Database["public"]["Enums"]["goal_horizon"]
           id?: string
@@ -1648,6 +1654,7 @@ export type Database = {
           generator: string
           id: string
           local_date: string
+          pace_from: string | null
           plan_id: string | null
           timezone: string
           user_id: string
