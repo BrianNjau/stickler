@@ -12,8 +12,8 @@ export const snitchLevels = [
 ] as const;
 
 export const humourLevels = [
-  { short: 'Plain', name: 'Plain', about: 'Nimbus keeps it to encouragement. No puns.' },
-  { short: 'Light', name: 'Light', about: 'The occasional pun, filed under “necessary”.' },
-  { short: 'Silly', name: 'Silly', about: 'Puns most days. Nimbus is very proud of them.' },
-  { short: 'Absurd', name: 'Absurd', about: 'Full weather-system comedy. Sunglasses may be involved.' },
+  { short: 'Plain', name: 'Plain', about: 'Short, plain status lines. No jokes, no cheering.' },
+  { short: 'Light', name: 'Light', about: 'Dry. The odd strange remark from a cloud.' },
+  { short: 'Silly', name: 'Silly', about: 'The house style. Cartoon absurdity, delivered with a straight face.' },
+  { short: 'Unhinged', name: 'Unhinged', about: 'Parallel universes, the heat death of the sun, and a tribunal you have never seen.' },
 ] as const;

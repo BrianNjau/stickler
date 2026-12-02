@@ -7,7 +7,8 @@
 //   2. minus any line inside its cooldown: among the last 20 picks for this event, or shown within its
 //      own cooldown minutes (line_history);
 //   3. lines for the user's own domain first; universal lines when none of those is free;
-//   4. a weighted random pick, recorded in the history.
+//   4. a weighted random pick, recorded in the history. From level 2 up, lines at the user's own tier
+//      weigh OWN_TIER_LEAN times more, so level 3 sounds unhinged, not occasionally unhinged.
 // When every line is cooling down (a small pool, a long day), the least recently shown one is used,
 // so a line never repeats sooner than the pool allows and the engine never goes quiet.
 import type { Domain, LineDef, LineEvent, Persona, Tier } from '../../content/lines';
@@ -43,6 +44,8 @@ export interface Picked {
 /** A line may not repeat within this many picks of the same event (when the pool is big enough). */
 export const WINDOW = 20;
 export const DEFAULT_COOLDOWN_MINUTES = 120;
+/** From level 2 up, a line at the user's own tier is this many times likelier than a milder one. */
+export const OWN_TIER_LEAN = 4;
 const HISTORY_CAP = 600;
 
 /** Level 0 hears only Plain lines; levels 1–3 hear every tier from 1 up to their own. */
@@ -81,11 +84,14 @@ export function poolOf(library: readonly LineDef[], persona: Persona, event: Lin
   );
 }
 
-function weighted<T extends { line: LineDef }>(items: readonly T[], rand: () => number): T {
-  const total = items.reduce((s, x) => s + Math.max(0, x.line.weight ?? 1), 0);
+/** A line's chance among the free ones: its own weight, leaning towards the user's own tier from level 2 up. */
+export const weightOf = (l: LineDef, level: number): number => Math.max(0, l.weight ?? 1) * (level >= 2 && l.tier === Math.min(3, level) ? OWN_TIER_LEAN : 1);
+
+function weighted<T extends { line: LineDef }>(items: readonly T[], level: number, rand: () => number): T {
+  const total = items.reduce((s, x) => s + weightOf(x.line, level), 0);
   let r = rand() * total;
   for (const x of items) {
-    r -= Math.max(0, x.line.weight ?? 1);
+    r -= weightOf(x.line, level);
     if (r < 0) return x;
   }
   return items[items.length - 1]!;
@@ -114,9 +120,9 @@ export function pickLine(
   const own = free.filter((x) => x.line.domain && x.line.domain === o.domain);
   const choice =
     own.length > 0
-      ? weighted(own, o.rand ?? Math.random)
+      ? weighted(own, o.humourLevel, o.rand ?? Math.random)
       : free.length > 0
-        ? weighted(free, o.rand ?? Math.random)
+        ? weighted(free, o.humourLevel, o.rand ?? Math.random)
         : // Everything is cooling down: the one shown longest ago.
           [...pool].sort((a, b) => (lastShown.get(a.key) ?? -Infinity) - (lastShown.get(b.key) ?? -Infinity))[0]!;
 

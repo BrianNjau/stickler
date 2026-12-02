@@ -36,6 +36,10 @@ describe('the ready state (migration 16)', () => {
       assert.deepEqual({ xp: player.xp, tokens: player.tokens, level: player.level }, { xp: 0, tokens: 0, level: 1 });
       const path = await c.rpc('fn_path');
       assert.deepEqual(path.data, { plan: null }, 'no plan until the user makes one');
+      // WP7.1: new accounts hear the house style (Silly), not Plain and not Unhinged.
+      const settings = await c.from('user_settings').select('humour_level').eq('user_id', uid).single();
+      assert.ifError(settings.error);
+      assert.equal(settings.data.humour_level, 2, 'new accounts start at humour level 2');
     } finally {
       assert.ifError((await c.rpc('fn_delete_account')).error);
     }
