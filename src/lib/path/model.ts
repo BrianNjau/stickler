@@ -112,36 +112,8 @@ export function parsePath(j: J): PathData | null {
   };
 }
 
-export interface DestinationView {
-  key: Destination;
-  tracks: PathTrack[];
-  done: number;
-  total: number;
-  /** 0–1 */
-  progress: number;
-}
-
-/** The two Endgame destinations, always both, with what feeds each. */
-export function destinations(p: PathData): [DestinationView, DestinationView] {
-  const view = (key: Destination): DestinationView => {
-    const tracks = p.tracks.filter((t) => t.destination === key);
-    const total = tracks.reduce((x, t) => x + t.stages.length, 0);
-    const done = tracks.reduce((x, t) => x + t.done, 0);
-    return { key, tracks, done, total, progress: total ? done / total : 0 };
-  };
-  return [view('role'), view('build')];
-}
-
 /** "You are here": the first unfinished stage of a track (null: the track is complete). */
 export const currentStage = (t: PathTrack): PathStage | null => t.stages.find((x) => !x.done) ?? null;
-
-/** The destination to open on: the one with a stage in progress, the role first. */
-export function openingDestination(p: PathData): Destination {
-  const [role, build] = destinations(p);
-  if (role.tracks.some((t) => currentStage(t))) return 'role';
-  if (build.tracks.some((t) => currentStage(t))) return 'build';
-  return role.tracks.length ? 'role' : 'build';
-}
 
 // ── the weekly review ────────────────────────────────────────────────────────────────────────────
 

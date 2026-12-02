@@ -62,7 +62,11 @@ describe('the Path and the weekly review (migration 14)', () => {
   after(async () => {
     if (A.goalId) await a.from('goals').delete().eq('id', A.goalId);
     if (B.goalId) await b.from('goals').delete().eq('id', B.goalId);
+    // The test account deletes itself, so a run leaves nothing behind in the project.
+    await a.rpc('fn_delete_account');
     await a.auth.signOut();
+    // The test account deletes itself, so a run leaves nothing behind in the project.
+    await b.rpc('fn_delete_account');
     await b.auth.signOut();
   });
 

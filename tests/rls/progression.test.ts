@@ -45,6 +45,8 @@ describe('the payoff loop (migration 11)', () => {
     assert.ifError(error);
     uid = data.user!.id;
     goalId = ok(await client.from('goals').insert({ user_id: uid, raw_input: 'payoff test', title: 'payoff' }).select('id').single(), 'goal').id;
+    // New accounts start with no rewards (16_ready.sql): put two in the crate, as a user would.
+    ok(await client.from('rewards').insert([{ user_id: uid, label: 'A proper coffee' }, { user_id: uid, label: 'One episode tonight' }]).select('id'), 'rewards');
     const plan = ok(await client.rpc('fn_apply_template', { p_goal: goalId, p_template: 'exam_prep' }), 'template');
     ok(await client.rpc('fn_start_plan', { p_plan: plan!.id }), 'start plan');
     const day = ok(await client.rpc('fn_generate_day', {}), 'day');
@@ -54,6 +56,8 @@ describe('the payoff loop (migration 11)', () => {
 
   after(async () => {
     if (goalId) await client.from('goals').delete().eq('id', goalId);
+    // The test account deletes itself, so a run leaves nothing behind in the project.
+    await client.rpc('fn_delete_account');
     await client.auth.signOut();
   });
 

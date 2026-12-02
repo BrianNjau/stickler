@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   app:
-    name: App — secrets, tsc, eslint, unit tests, web build
+    name: App — secrets, release check, tsc, eslint, unit tests, web build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +24,8 @@ jobs:
 
       - name: No server secrets in client code
         run: pnpm check:secrets
+      - name: No preview, demo or design-kit surface in the source that ships
+        run: pnpm check:release
       - name: Typecheck
         run: pnpm typecheck
       - name: Lint
@@ -38,6 +40,8 @@ jobs:
           EXPO_PUBLIC_SUPABASE_ANON_KEY: ci-placeholder
       - name: No server secrets in the built bundle
         run: node scripts/check-secrets.mjs dist
+      - name: No preview route, URL state switch or design kit in the release bundle
+        run: node scripts/check-release.mjs dist
 
   db:
     name: Database — db reset, types drift, RLS smoke test

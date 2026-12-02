@@ -1,23 +1,11 @@
 // Path words. Data, not literals in components.
-import type { Destination } from '@/lib/path';
-
 export const pathCopy = {
   title: 'Your path',
-  intro: 'Two tracks, one destination: you pick the employer, or you don’t need one.',
   why: 'Why:',
   track: 'Track',
   tracks: 'Tracks',
-  destinations: 'The Endgame',
-  destination: {
-    role: { tab: 'Track A · Job', label: 'Track A', title: 'A role that pays like a founder', line: 'A senior role at the top of the market, remote or relocated. You pick the employer.' },
-    build: { tab: 'Track B · Business', label: 'Track B', title: 'No employer required', line: 'Something you own that pays the bills whether or not anyone hires you.' },
-  } satisfies Record<Destination, { tab: string; label: string; title: string; line: string }>,
-  destinationTab: (tab: string, done: number, of: number) => (of ? `${tab}, ${done} of ${of} stages` : `${tab}, not on your plan yet`),
-  notFed: (d: Destination) =>
-    d === 'build'
-      ? 'Nothing on your plan builds toward this one yet. The skills you’re earning still count the day you start: a product, a service, a first customer.'
-      : 'Nothing on your plan aims at this one yet. Every stage you clear on the other track is leverage you’ll carry here.',
-  fedBy: (titles: string[]) => `Fed by: ${titles.join(', ')}`,
+  trackTab: (title: string, done: number, of: number) => `${title}, ${done} of ${of} stages`,
+  noTracks: 'Your plan has no tracks, so there is no map to draw yet. The milestones below still count.',
   stagesDone: (done: number, of: number) => `${done} of ${of} stages · ${of ? Math.round((done / of) * 100) : 0}%`,
   youAreHere: 'You are here',
   ticksItself: (n: number) => (n === 1 ? 'Ticks itself when this is done' : n === 2 ? 'Ticks itself when both are done' : `Ticks itself when all ${n} are done`),

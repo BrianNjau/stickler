@@ -65,7 +65,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="settings" options={{ ...noButton, title: 'Settings' }} />
       <Tabs.Screen name="review" options={{ ...noButton, title: 'Weekly review' }} />
       <Tabs.Screen name="intake" options={{ ...noButton, title: 'New goal' }} />
-      <Tabs.Screen name="kit" options={{ ...noButton, title: 'Kit' }} />
       <Tabs.Screen name="add-email" options={{ ...noButton, title: 'Add an email' }} />
       <Tabs.Screen name="confirm-email" options={{ ...noButton, title: 'Confirm your email' }} />
     </Tabs>

@@ -23,7 +23,6 @@ function write(seen: boolean): void {
 export const markIntroSeen = () => write(true);
 
 /** Development aid: show the intro again on next navigation. */
-export const resetIntro = () => write(false);
 
 const subscribe = (l: () => void) => {
   listeners.add(l);

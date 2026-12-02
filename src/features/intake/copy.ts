@@ -83,7 +83,7 @@ export const shapeCopy = {
   createFailed: 'That shape didn’t load. Check your connection and try again.',
 } as const;
 
-/** Rough duration per starter. A plan_templates column would be better; until then, data here. */
+/** Rough duration per starter template (shown on the template picker). */
 export const shapeDuration: Record<string, string> = {
   cloud_cert: 'About 6 months',
   exam_prep: 'Paced to your exam date',
@@ -134,7 +134,7 @@ export const reviewCopy = {
   restore: 'Undo',
   start: 'Start this plan',
   starting: 'Starting…',
-  tooLong: (n: number) => `Longer than a whole block (${n} min). Fine for now — splitting arrives with the timer.`,
+  tooLong: (n: number) => `Longer than a whole block (${n} min). Once the plan starts, split it into three parts from Today.`,
   mostlyTooLong:
     'Most of these are longer than a block, so each block will hold just one. Shorter quests make better days.',
   fewQuests: 'With fewer than five quests your days will repeat a lot. Add a few of your own.',

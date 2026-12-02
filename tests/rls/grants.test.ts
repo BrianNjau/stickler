@@ -38,6 +38,7 @@ const CLIENT = [
   'fn_complete_stage(p_stage uuid)',
   'fn_complete_task(p_task uuid, p_actual_minutes integer)',
   'fn_defer_tasks(p_tasks uuid[])',
+  'fn_delete_account()', // only ever the caller's own account
   'fn_end_round(p_session uuid, p_round integer)',
   'fn_feasibility(p_date date)',
   'fn_function_grants()',
@@ -122,6 +123,8 @@ describe('function grants: every function declared, no internal helper callable 
   });
 
   after(async () => {
+    // The test account deletes itself, so a run leaves nothing behind in the project.
+    await client.rpc('fn_delete_account');
     await client.auth.signOut();
   });
 

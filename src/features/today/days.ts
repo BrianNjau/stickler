@@ -31,6 +31,6 @@ export function stripDays(today: string, restDays: readonly number[]): StripDay[
 export type DayPart = 'morning' | 'afternoon' | 'evening';
 export const dayPart = (hour: number): DayPart => (hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening');
 
-/** The device's local date, YYYY-MM-DD (previews; live data uses the server's fn_local_date). */
+/** The device's local date, YYYY-MM-DD (until the server's fn_local_date answers). */
 export const localIso = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

@@ -79,6 +79,8 @@ describe('RLS: users only ever touch their own rows', () => {
       if (!actor) continue;
       // Cascades to the plan, tracks, stages, milestones and quest_items.
       await actor.client.from('goals').delete().eq('id', actor.goalId);
+      // The test account deletes itself, so a run leaves nothing behind in the project.
+      await actor.client.rpc('fn_delete_account');
       await actor.client.auth.signOut();
     }
   });
@@ -404,6 +406,8 @@ describe('RLS: users only ever touch their own rows', () => {
   });
 
   test('A cannot claim with B’s claim id, read B’s claims, or write B’s rewards', async () => {
+    // New accounts start with no rewards (16_ready.sql): B adds one, as a user would.
+    assert.ifError((await b.client.from('rewards').insert({ user_id: b.id, label: 'B’s reward' }).select('id')).error);
     const claimId = randomUUID(); // fresh per run: claim ids are global, and a used one stays its owner's
     const claim = await b.client.rpc('fn_open_crate', { p_id: claimId });
     assert.ifError(claim.error);

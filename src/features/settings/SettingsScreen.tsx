@@ -6,7 +6,6 @@ import { dayProfileFrom, dayProfilePatches, dayProfileProblem, ProfileForm, type
 import { saveAccount, useAccount, type Account, type SettingsPatch } from '@/lib/account';
 import { signOut, useAuth } from '@/lib/auth';
 import { env } from '@/lib/env';
-import { resetIntro } from '@/lib/firstRun';
 import { prefs as devicePrefs, useSoundsOn } from '@/lib/prefs';
 import {
   Button,
@@ -243,7 +242,6 @@ export function SettingsScreen() {
         onPress={() => (isAnonymous ? setConfirmOut(true) : doSignOut())}
       />
       {/* Development only: the intro shows once per install, so this is the way to see it again. */}
-      {__DEV__ && <Button label="Replay intro (dev)" variant="quiet" size="md" onPress={resetIntro} />}
 
       <Sheet visible={confirmOut} title="Sign out of this trial?" onClose={() => setConfirmOut(false)}>
         <Text color="ink2">
