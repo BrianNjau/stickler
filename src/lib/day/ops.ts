@@ -32,7 +32,40 @@ export interface DayBlock {
   position: number;
   completed: boolean;
   tasks: DayTask[];
+  /** WP9: where it happens (commitments and journeys), when it has a place. */
+  placeId?: string | null;
+  placeLabel?: string | null;
 }
+
+/** Where a journey's length came from: the user's default, their own time for the route, or Google. */
+export type LegSource = 'default' | 'route' | 'traffic' | 'static';
+
+/** A journey between two placed commitments, derived by the server (commute_legs). */
+export interface DayLeg {
+  id: string;
+  blockId: string | null;
+  fromId: string | null;
+  toId: string | null;
+  fromLabel: string | null;
+  toLabel: string | null;
+  /** "HH:MM" */
+  depart: string;
+  arrive: string;
+  minutes: number;
+  source: LegSource;
+  /** Google's free-flow minutes and the buffer added to them, when that is the figure used. */
+  staticMinutes: number | null;
+  bufferMinutes: number | null;
+}
+
+/**
+ * The blocks a session (and so the Snitch, the REC bar and every infraction) can run on, and the
+ * blocks that hold tasks: never a break, a commitment or a journey.
+ */
+export const isFocusBlock = (kind: string) => kind !== 'break' && kind !== 'commitment' && kind !== 'commute';
+
+/** Blocks a session may run on (a break can be timed): never a commitment or a journey. */
+export const canTime = (kind: string) => kind !== 'commitment' && kind !== 'commute';
 
 /** A type alias (not an interface) so it is assignable to the RPC's Json argument. */
 export type SplitPart = {
@@ -169,7 +202,7 @@ const mins = (hhmm: string) => {
  * over) the last work block. Null when the day has no work blocks.
  */
 export function currentBlock(blocks: DayBlock[], nowMinutes: number): DayBlock | null {
-  const work = [...blocks].filter((b) => b.kind !== 'break').sort((x, y) => x.position - y.position);
+  const work = [...blocks].filter((b) => isFocusBlock(b.kind)).sort((x, y) => x.position - y.position);
   return work.find((b) => !b.completed && mins(b.end) > nowMinutes) ?? work.at(-1) ?? null;
 }
 

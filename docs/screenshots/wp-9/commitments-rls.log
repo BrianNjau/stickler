@@ -1,0 +1,27 @@
+# tests/rls/commitments.test.ts on hosted (part of the full test:rls run: 72/72)
+
+# Subtest: a commitment added to a full day (migration 20)
+    # Subtest: dinner at 19:00: the drive home is derived, study makes room, and the cost is stated
+    ok 1 - dinner at 19:00: the drive home is derived, study makes room, and the cost is stated
+    # Subtest: nothing overlaps, and no task sits in a commitment or a journey
+    ok 2 - nothing overlaps, and no task sits in a commitment or a journey
+    # Subtest: the Snitch has no jurisdiction: no session, no XP, no task on a commitment or a journey
+    ok 3 - the Snitch has no jurisdiction: no session, no XP, no task on a commitment or a journey
+    # Subtest: the one-tap options work: move it to tomorrow
+    ok 4 - the one-tap options work: move it to tomorrow
+    # Subtest: laying the day out again keeps the commitments; taking dinner off takes the drive with it
+    ok 5 - laying the day out again keeps the commitments; taking dinner off takes the drive with it
+ok 1 - a commitment added to a full day (migration 20)
+#     commute 09:00–09:45, commitment 09:45–09:45, study 09:45–11:00, break 11:00–11:05, study 11:05–12:00 → not_possible: 180 needed, 120 available
+#     cuts: Flashcards (30), Tidy the notes (25), Past paper, section B (45)
+#     after the cuts: fits: 80 of 120
+# Subtest: the 45-minute drive (the WP9 acceptance test)
+    # Subtest: a 45-minute drive plus three hours of tasks in a three-hour window: not possible, with cuts that make it fit
+    ok 1 - a 45-minute drive plus three hours of tasks in a three-hour window: not possible, with cuts that make it fit
+    # Subtest: the learned numbers are honest: no factor below 20 timed tasks
+    ok 2 - the learned numbers are honest: no factor below 20 timed tasks
+ok 2 - the 45-minute drive (the WP9 acceptance test)
+# Subtest: the real end of the day
+    # Subtest: home by 18:15 with a 30-minute drive: the usable day ends at 17:45, and no study runs past it
+    ok 1 - home by 18:15 with a 30-minute drive: the usable day ends at 17:45, and no study runs past it
+ok 3 - the real end of the day

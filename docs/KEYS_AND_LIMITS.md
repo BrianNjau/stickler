@@ -58,8 +58,13 @@ keeps this affordable.
 
 **In the Edge Function** (`commute-check/index.ts`) — already present:
 - Shared `travel_cache`, keyed by rounded coordinates, mode and a 15-minute departure bucket, 24h TTL.
-- `MAX_CALLS_PER_USER_PER_DAY = 20`. Lower it to **8** for beta: a normal day has at most two or
-  three legs.
+- `MAX_CALLS_PER_USER_PER_DAY = 8` (WP9, in `supabase/functions/_shared/travel.ts`). A normal day has
+  at most two or three legs. Every lookup is logged in `travel_lookups` (live, cache, quota, no_key,
+  failed). Watch the paid ones with:
+  ```sql
+  select date_trunc('day', created_at) d, count(*) filter (where outcome = 'live') live,
+         count(*) filter (where outcome = 'cache') cached from travel_lookups group by 1 order by 1 desc limit 14;
+  ```
 
 **Keep the free paths free.** Only call Directions when a day actually has commute legs attached
 and the user has `commute_assist_on`. Default that setting to **off**.

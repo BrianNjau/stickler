@@ -31,6 +31,7 @@ import { LogOut, Mail } from '@/ui/icons';
 
 import { humourLevels, snitchLevels } from './copy';
 import { PlanSection } from './PlanSection';
+import { PlacesSection } from './PlacesSection';
 
 interface Prefs {
   snitchIntensity: number;
@@ -210,7 +211,10 @@ export function SettingsScreen() {
       <PlanSection />
 
       {account ? (
-        <EditableSettings key={account.uid} account={account} />
+        <>
+          <EditableSettings key={account.uid} account={account} />
+          <PlacesSection key={`places:${account.uid}`} account={account} />
+        </>
       ) : (
         <Card accessible accessibilityLabel="Loading your settings" accessibilityState={{ busy: true }}>
           <Skeleton width="30%" height={12} />

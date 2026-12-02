@@ -17,6 +17,7 @@ import {
   type DayBlock,
   type DayTask,
 } from '@/lib/day';
+import { afterAddingTask, lowestTask, useDayCheck } from '@/lib/commitments';
 import { usePaceView } from '@/lib/pace';
 import { addDays } from '@/lib/plans';
 import { levelProgress, usePlayer } from '@/lib/progress';
@@ -26,6 +27,7 @@ import { skillColors, type Priority } from '@/ui';
 
 import { todayCopy as copy } from './copy';
 import { dayPart, localIso, stripDays, weekdayName } from './days';
+import { CostSheet, LifeSection, type Cost } from './Life';
 import { CatchUpBanner, SweepSheet } from './Pace';
 import { ReviewPrompt } from './ReviewPrompt';
 import { TodayMascot } from './TodayMascot';
@@ -82,6 +84,9 @@ export function TodayScreen() {
   // WP8: the pace banner and the sweep, on today only (computed here from the loaded day).
   const paceUi = usePaceView(uid, mode === 'today' ? todayQ.data : undefined, { live });
   const [sweepLine, setSweepLine] = useState<string | null>(null);
+  // WP9: the day's verdict (commute-check once per day open, and on demand) and what an addition cost.
+  const check = useDayCheck(mode === 'today' || mode === 'tomorrow' ? uid : null, q.data?.kind === 'day' ? q.data.localDate : null);
+  const [cost, setCost] = useState<Cost | null>(null);
   // WP7: what Nimbus talks about — the last tick, and each visit (a fresh idle line per visit).
   const [tick, setTick] = useState<{ event: 'task_done' | 'boss_done'; at: number } | null>(null);
   const [visit, setVisit] = useState(0);
@@ -206,7 +211,15 @@ export function TodayScreen() {
         editable
           ? (c: Capture) => {
               if (c.kind === 'tangent') dayActions.park(c.body);
-              else if (target && uid) dayActions.add(uid, target, c.title, c.priority);
+              else if (target && uid) {
+                dayActions.add(uid, target, c.title, c.priority, c.minutes);
+                // The assistant moment: what the task costs the day, before the server has it.
+                if (check.data) {
+                  const f = afterAddingTask(check.data.feasibility, c.minutes);
+                  const lowest = lowestTask(blocks) ?? { taskId: '', title: c.title, minutes: c.minutes, priority: c.priority };
+                  setCost({ kind: 'task', minutes: c.minutes, feasibility: f, lowest: lowest.taskId ? lowest : null, slot: `${c.title}:${allTasks.length}` });
+                }
+              }
             }
           : undefined
       }
@@ -217,8 +230,23 @@ export function TodayScreen() {
           <ReviewPrompt />
         ) : null
       }
+      life={
+        uid && q.data?.kind === 'day' && (mode === 'today' || mode === 'tomorrow') ? (
+          <LifeSection
+            uid={uid}
+            date={q.data.localDate}
+            blocks={blocks}
+            legs={q.data.legs ?? []}
+            realEnd={q.data.usableEnd ?? null}
+            workdayEnd={timeToMinutes((settings?.workday_end ?? '18:00').slice(0, 5))}
+            check={check.data}
+            editable={editable}
+          />
+        ) : null
+      }
       takeover={
         <>
+          {uid && q.data?.kind === 'day' && <CostSheet uid={uid} date={q.data.localDate} cost={cost} blocks={blocks} onClose={() => setCost(null)} />}
           {paceUi && <SweepSheet ui={paceUi} date={todayIso} onDone={setSweepLine} />}
           <TaskSheet
             task={sheetTask ? { id: sheetTask.id, title: sheetTask.title, priority: sheetTask.priority, done: sheetTask.done, canSplit: canSplit(sheetTask, allTasks) } : null}

@@ -51,7 +51,8 @@ export const minutesOf = (hhmm: string): number => {
   return (h ?? 0) * 60 + (m ?? 0);
 };
 
-const work = (blocks: readonly PaceBlock[]) => blocks.filter((b) => b.kind !== 'break');
+/** Work blocks: never a break, a commitment or a journey (WP9: a commitment is never something to be behind on). */
+const work = (blocks: readonly PaceBlock[]) => blocks.filter((b) => b.kind !== 'break' && b.kind !== 'commitment' && b.kind !== 'commute');
 /** The work blocks pace counts: not one that was over before the day was laid out. */
 const counted = (blocks: readonly PaceBlock[], paceFrom: number | null) =>
   work(blocks).filter((b) => paceFrom == null || minutesOf(b.end) > paceFrom);
@@ -199,7 +200,16 @@ export interface DayFacts {
   blocks: readonly PaceBlock[];
   /** day_plans.pace_from in minutes: pace ignores what was past when the day was laid out. */
   paceFrom?: number | null;
+  /**
+   * day_plans.usable_end in minutes: when the last leg home leaves, if that is before the workday
+   * window closes (WP9). The day really ends then: nudges stop, and the sweep follows it.
+   */
+  realEnd?: number | null;
 }
+
+/** The end of the usable day: the real one (the last leg home) when it is earlier than the window's. */
+export const dayEnd = (day: Pick<DayFacts, 'realEnd'>, settings: Pick<PlanSettings, 'workdayEnd'>) =>
+  day.realEnd != null ? Math.min(day.realEnd, settings.workdayEnd) : settings.workdayEnd;
 
 export interface PlanSettings {
   zone: string;
@@ -280,7 +290,7 @@ export function plan(input: { ledger: Ledger; scheduled: readonly Planned[]; day
     }
 
     if (l.armed && l.nudges < MAX_NUDGES) {
-      const m = crossingMinute(day.blocks, nowMin, settings.workdayStart, settings.workdayEnd, day.paceFrom ?? null);
+      const m = crossingMinute(day.blocks, nowMin, settings.workdayStart, dayEnd(day, settings), day.paceFrom ?? null);
       if (m != null) {
         const at = epochAt(settings.zone, day.date, m);
         if (at > now) schedule.push({ id: `nudge:${day.date}:${l.nudges + 1}`, kind: 'nudge', date: day.date, at, behind: BEHIND_AT });
@@ -288,7 +298,7 @@ export function plan(input: { ledger: Ledger; scheduled: readonly Planned[]; day
     }
 
     if (!l.sweep) {
-      const at = epochAt(settings.zone, day.date, sweepMinute(settings.workdayEnd));
+      const at = epochAt(settings.zone, day.date, sweepMinute(dayEnd(day, settings)));
       if (at > now) schedule.push({ id: `sweep:${day.date}`, kind: 'sweep', date: day.date, at, behind: 0 });
     }
   }
@@ -302,5 +312,5 @@ export function sweepDue(day: DayFacts | null, settings: PlanSettings, now: numb
   if (day.date !== today.date) return false;
   if (openTasks(day.blocks).length === 0) return false;
   if (!paceAt(day.blocks, today.minutes, day.paceFrom ?? null).started) return false;
-  return today.minutes >= sweepMinute(settings.workdayEnd);
+  return today.minutes >= sweepMinute(dayEnd(day, settings));
 }

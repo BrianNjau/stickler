@@ -84,10 +84,13 @@ export async function saveAccount(uid: string, profile: ProfilePatch, settings: 
 }
 
 /** One field, from the intake wizard's "how much time" step. Keeps the cached copy in step. */
-export async function updateCapacity(uid: string, minutes: number): Promise<SaveResult> {
+export const updateCapacity = (uid: string, minutes: number) => updateSettings(uid, { daily_capacity_minutes: minutes });
+
+/** A few settings, saved on the spot (travel times, traffic lookups). Keeps the cached copy in step. */
+export async function updateSettings(uid: string, patch: SettingsPatch): Promise<SaveResult> {
   const { data, error } = await requireSupabase()
     .from('user_settings')
-    .update({ daily_capacity_minutes: minutes, updated_at: new Date().toISOString() })
+    .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('user_id', uid)
     .select()
     .single();

@@ -196,24 +196,51 @@ a stream of them, and a rest day produces none (`tests/unit/pace.test.ts` simula
 
 ---
 
-## WP9 — Commute and feasibility (2–3 days) — ⏸ deferred until after a week of real use
-> Deferred, with WP5: build it once a week of real days shows how far plans and travel actually
-> drift. `fn_feasibility` and `fn_suggest_cuts` exist server-side; nothing calls them yet.
+## WP9 — The day that includes your life (2–3 days)
+**Not a commute calculator.** It is a personal assistant that knows the day holds real-world obligations: getting home, cooking, the gym, an errand, collecting someone. Study time is whatever is left once those are honoured. Its job is to show that arithmetic before the user commits to something impossible, and to offer a way out rather than a verdict.
 
-- Places screen: save Home / Office / Gym via Google Places autocomplete (`expo-location` for
-  current position).
-- Attach legs to a day: "I need to be at X by 09:00" → creates a `commute_legs` row and a `commute`
-  block so travel time stops being invisible.
-- `commute-check` on day open (once) and on demand; render the verdict:
-  - **fits** — green, one line, no drama.
-  - **tight** — amber: "Doable with zero slack. One interruption and it falls over."
-  - **not_possible** — red: show `fn_suggest_cuts` and a single "Cut these and I'll reschedule them
-    for tomorrow" button. The app must never leave a user staring at an impossible day.
-- Learned `pace_factor` and `ramp_up_minutes` shown honestly: "You usually need 1.4× your estimates
-  and about 9 minutes to actually start. I've planned for that."
+- **Commitments are first-class.**
+  - A commitment is a fixed-time, non-study block (`block_kind` 'commitment'): "home by 18:30", "cooking 19:00–19:45", "gym 17:30".
+  - It has an optional place (`blocks.place_id`) and an optional duration; a moment like "home by" has none.
+  - It earns no XP, holds no tasks and starts no session.
+  - It never counts as unfinished work, never appears in the sweep, and is never something the user is behind on.
+  - It consumes capacity, and that is all.
+- **Travel is derived, not declared.**
+  - Between consecutive placed items at different places, the gap holds a `commute_legs` row and a `commute` block that arrives in time. The day starts at the user's default origin.
+  - "I need to be at X by 09:00" is a commitment at X: its leg is derived like any other.
+  - A leg's length comes from, in order:
+    1. a traffic-aware figure (opt-in);
+    2. the user's own time for that route (`travel_times`, either way round);
+    3. their default (`user_settings.default_travel_minutes`).
+- **The assistant moment.** Adding a commitment refits the study blocks around it and its travel (`fn_add_commitment`), then says what it cost: "study now ends at 18:20, forty minutes are gone". Adding a task says whether the day still holds it. Either way, two one-tap options follow: drop the lowest-priority task, or move it to tomorrow.
+- **Free by default, billable when asked.**
+  - Commitments, derived legs and the user's own travel times are on by default, and free.
+  - Only Google's traffic-aware lookups sit behind `commute_assist_on`, which is off until the user turns it on.
+  - A missing key, a spent quota or a failed call falls back to the user's own time. Nothing stops a day generating or a block starting.
+- **Google, when it is on.**
+  - Directions only, with no Places autocomplete. Places are saved by hand: a label, plus "use where I am" (expo-location) or a pasted pin.
+  - The request carries a departure time. A past departure is asked at the same time a week on, because traffic is weekly.
+  - The traffic-aware duration is used when there is one. Otherwise it is the free-flow time plus a stated 25% buffer, and the UI says which.
+  - The cache is shared: 3-decimal cells, mode, a 15-minute departure bucket and a 24-hour TTL. The bucket is keyed on the departure implied by the user's own time, so a Google figure never moves its own key.
+  - `MAX_CALLS_PER_USER_PER_DAY = 8`. Every lookup is logged in `travel_lookups`.
+  - `commute-check` runs once on day open, and on demand.
+- **The verdict** (`fn_feasibility`):
+  - **fits:** green, one line.
+  - **tight:** amber, "That holds, but with nothing spare. One interruption and the evening wins."
+  - **not_possible:** red, with `fn_suggest_cuts` behind a single button that moves them to tomorrow.
+- **The learned numbers, honestly.** The weekly review's rule applies: a factor only from 20 timed tasks. Below that, it says it doesn't know yet.
+- **The voice.** All copy is line-engine data (`commitment_*`, `feasibility_*`, `learned_*`), Nimbus only. The Snitch has no jurisdiction over a commitment:
+  - he has no lines for these events;
+  - the engine never picks him one (`SNITCH_HAS_NO_SAY`);
+  - no session, and so no suspicion, REC bar or infraction, can start on a commitment or a journey.
+- **The real end of the day.** When the last leg home leaves before the workday window closes, `day_plans.usable_end` records it. The WP8 sweep and the nudges follow it.
 
-**Done when:** a plan with a 45-minute commute and 3 hours of tasks in a 3-hour window is reported
-as not possible, with cuts that make it fit.
+**Done when:**
+- a 45-minute drive plus three hours of tasks in a three-hour window is reported as not possible, with cuts that make it fit;
+- adding an evening commitment to a full day shows the cost and both one-tap options;
+- an identical second check is served from the cache with no API call;
+- a quota-exhausted run falls back cleanly;
+- a real Nairobi route at a morning and an evening departure shows different durations.
 
 ---
 

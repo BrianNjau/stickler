@@ -98,6 +98,9 @@ export const RPC = {
   ackCelebrations:  'fn_ack_celebrations',
   splitTask:        'fn_split_task',
   parkTangent:      'fn_park_tangent',
+  addCommitment:    'fn_add_commitment',
+  removeCommitment: 'fn_remove_commitment',
+  replanTravel:     'fn_replan_travel',
 } as const;
 
 // ── local-only state (never leaves the device) ──────────────────────────────

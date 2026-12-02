@@ -15,7 +15,7 @@ import type { Database } from '@shared/database.types';
 
 import { getAccount } from '../account';
 import { prefs as devicePrefs } from '../prefs';
-import type { DayTask } from '../day/ops';
+import { canTime, type DayTask } from '../day/ops';
 import { dayActions, newId, outbox, useSync } from '../day/sync';
 import { track } from '../events';
 import { scheduleSessionAlerts, ensureNotificationPermission } from '../notifications';
@@ -229,11 +229,14 @@ const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.sl
 export const sessionActions = {
   /** "Start the timer": the pre-flight inspection first (except for a break block). */
   requestStart(block: SessionBlock) {
+    // A commitment or a journey is not timed, watched or scored: no session, so no Snitch at all.
+    if (!canTime(block.kind)) return;
     if (block.kind === 'break') return sessionActions.start(block, { preflight: false, skipped: false, intent: null });
     session.prompt({ kind: 'preflight', block });
   },
 
   start(block: SessionBlock, o: { preflight: boolean; skipped: boolean; intent: string | null }) {
+    if (!canTime(block.kind)) return;
     const { roundMinutes, breakMinutes } = prefs();
     const plan = roundPlan(minutes(block.end) - minutes(block.start), roundMinutes, breakMinutes);
     const id = newId();

@@ -33,6 +33,12 @@
       "expo-sqlite",
       "expo-font",
       [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Stickler uses where you are only when you save a place (Home, Office), so it can work out the travel between them. It is never tracked."
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#16202A",

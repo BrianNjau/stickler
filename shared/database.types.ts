@@ -130,6 +130,7 @@ export type Database = {
           id: string
           intent: string | null
           kind: Database["public"]["Enums"]["block_kind"]
+          place_id: string | null
           position: number
           rounds_planned: number
           skill: string | null
@@ -147,6 +148,7 @@ export type Database = {
           id?: string
           intent?: string | null
           kind?: Database["public"]["Enums"]["block_kind"]
+          place_id?: string | null
           position?: number
           rounds_planned?: number
           skill?: string | null
@@ -163,6 +165,7 @@ export type Database = {
           id?: string
           intent?: string | null
           kind?: Database["public"]["Enums"]["block_kind"]
+          place_id?: string | null
           position?: number
           rounds_planned?: number
           skill?: string | null
@@ -177,6 +180,13 @@ export type Database = {
             columns: ["day_plan_id"]
             isOneToOne: false
             referencedRelation: "day_plans"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "blocks_place_id_fkey"
+            columns: ["place_id"]
+            isOneToOne: false
+            referencedRelation: "places"
             referencedColumns: ["id"]
           },
         ]
@@ -263,6 +273,10 @@ export type Database = {
       }
       commute_legs: {
         Row: {
+          arrive_local: string | null
+          block_id: string | null
+          buffer_s: number | null
+          checked_at: string | null
           created_at: string
           day_plan_id: string
           depart_local: string
@@ -270,11 +284,18 @@ export type Database = {
           from_place_id: string | null
           id: string
           mode: string
+          own_s: number | null
+          source: string
+          static_s: number | null
           to_place_id: string | null
           user_id: string
         }
         ComputedFields: never
         Insert: {
+          arrive_local?: string | null
+          block_id?: string | null
+          buffer_s?: number | null
+          checked_at?: string | null
           created_at?: string
           day_plan_id: string
           depart_local: string
@@ -282,10 +303,17 @@ export type Database = {
           from_place_id?: string | null
           id?: string
           mode?: string
+          own_s?: number | null
+          source?: string
+          static_s?: number | null
           to_place_id?: string | null
           user_id: string
         }
         Update: {
+          arrive_local?: string | null
+          block_id?: string | null
+          buffer_s?: number | null
+          checked_at?: string | null
           created_at?: string
           day_plan_id?: string
           depart_local?: string
@@ -293,10 +321,20 @@ export type Database = {
           from_place_id?: string | null
           id?: string
           mode?: string
+          own_s?: number | null
+          source?: string
+          static_s?: number | null
           to_place_id?: string | null
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "commute_legs_block_id_fkey"
+            columns: ["block_id"]
+            isOneToOne: false
+            referencedRelation: "blocks"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "commute_legs_day_plan_id_fkey"
             columns: ["day_plan_id"]
@@ -331,6 +369,7 @@ export type Database = {
           pace_from: string | null
           plan_id: string | null
           timezone: string
+          usable_end: string | null
           user_id: string
         }
         ComputedFields: never
@@ -344,6 +383,7 @@ export type Database = {
           pace_from?: string | null
           plan_id?: string | null
           timezone: string
+          usable_end?: string | null
           user_id: string
         }
         Update: {
@@ -356,6 +396,7 @@ export type Database = {
           pace_from?: string | null
           plan_id?: string | null
           timezone?: string
+          usable_end?: string | null
           user_id?: string
         }
         Relationships: [
@@ -1339,6 +1380,97 @@ export type Database = {
         }
         Relationships: []
       }
+      travel_lookups: {
+        Row: {
+          created_at: string
+          depart_bucket: string | null
+          dest_cell: string | null
+          duration_s: number | null
+          duration_traffic_s: number | null
+          id: number
+          leg_id: string | null
+          mode: string | null
+          origin_cell: string | null
+          outcome: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          depart_bucket?: string | null
+          dest_cell?: string | null
+          duration_s?: number | null
+          duration_traffic_s?: number | null
+          id?: number
+          leg_id?: string | null
+          mode?: string | null
+          origin_cell?: string | null
+          outcome: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          depart_bucket?: string | null
+          dest_cell?: string | null
+          duration_s?: number | null
+          duration_traffic_s?: number | null
+          id?: number
+          leg_id?: string | null
+          mode?: string | null
+          origin_cell?: string | null
+          outcome?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "travel_lookups_leg_id_fkey"
+            columns: ["leg_id"]
+            isOneToOne: false
+            referencedRelation: "commute_legs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      travel_times: {
+        Row: {
+          from_place_id: string
+          minutes: number
+          to_place_id: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          from_place_id: string
+          minutes: number
+          to_place_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          from_place_id?: string
+          minutes?: number
+          to_place_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "travel_times_from_place_id_fkey"
+            columns: ["from_place_id"]
+            isOneToOne: false
+            referencedRelation: "places"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "travel_times_to_place_id_fkey"
+            columns: ["to_place_id"]
+            isOneToOne: false
+            referencedRelation: "places"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       user_badges: {
         Row: {
           badge_key: string
@@ -1372,6 +1504,7 @@ export type Database = {
           break_minutes: number
           commute_assist_on: boolean
           daily_capacity_minutes: number
+          default_travel_minutes: number
           humour_level: number
           notifications_on: boolean
           pace_factor: number
@@ -1390,6 +1523,7 @@ export type Database = {
           break_minutes?: number
           commute_assist_on?: boolean
           daily_capacity_minutes?: number
+          default_travel_minutes?: number
           humour_level?: number
           notifications_on?: boolean
           pace_factor?: number
@@ -1407,6 +1541,7 @@ export type Database = {
           break_minutes?: number
           commute_assist_on?: boolean
           daily_capacity_minutes?: number
+          default_travel_minutes?: number
           humour_level?: number
           notifications_on?: boolean
           pace_factor?: number
@@ -1518,6 +1653,7 @@ export type Database = {
     }
     Functions: {
       _acted_at: { Args: { p_at: string }; Returns: string }
+      _at: { Args: { m: number }; Returns: string }
       _award_tokens: {
         Args: {
           p_amount: number
@@ -1539,15 +1675,30 @@ export type Database = {
         Returns: number
       }
       _can_see_line: { Args: { p: string }; Returns: boolean }
+      _complete_block_inner: { Args: { p_block: string }; Returns: Json }
+      _day_shape: { Args: { p_day: string }; Returns: Json }
+      _derive_travel: { Args: { p_day: string }; Returns: undefined }
       _destination: { Args: { p_key: string }; Returns: string }
       _ensure_stats: { Args: { p_user: string }; Returns: undefined }
+      _feasibility: { Args: { p_date: string; p_user: string }; Returns: Json }
       _finish_stage: {
         Args: { p_how: string; p_stage: string; p_user: string }
         Returns: boolean
       }
+      _floor_min: { Args: { p_day: string }; Returns: number }
       _focus_minutes: { Args: { p_user: string }; Returns: number }
+      _impact: {
+        Args: { p_before: Json; p_block: string; p_day: string }
+        Returns: Json
+      }
+      _is_work: {
+        Args: { k: Database["public"]["Enums"]["block_kind"] }
+        Returns: boolean
+      }
       _land_deferred: { Args: { p_day: string }; Returns: number }
+      _lowest_task: { Args: { p_day: string }; Returns: Json }
       _max_combo: { Args: { p_user: string }; Returns: number }
+      _mins: { Args: { t: string }; Returns: number }
       _next_working_day: {
         Args: { p_date: string; p_user: string }
         Returns: string
@@ -1562,8 +1713,61 @@ export type Database = {
       _owns_task: { Args: { p: string }; Returns: boolean }
       _owns_track: { Args: { p: string }; Returns: boolean }
       _pace_history: { Args: { p_user: string }; Returns: Json }
+      _reflow_day: { Args: { p_day: string }; Returns: undefined }
+      _start_session_inner: {
+        Args: {
+          p_at?: string
+          p_block: string
+          p_id?: string
+          p_intent?: string
+          p_minutes?: number
+          p_preflight?: boolean
+          p_skipped?: boolean
+          p_task?: string
+        }
+        Returns: {
+          away_ms: number
+          block_id: string
+          created_at: string
+          drift_count: number
+          ended_at: string | null
+          focus_ms: number
+          id: string
+          paused_at: string | null
+          paused_ms: number
+          preflight_passed: boolean
+          round_ends_at: string | null
+          round_index: number
+          round_minutes: number
+          rounds_planned: number
+          sprint_task: string | null
+          started_at: string
+          state: Database["public"]["Enums"]["session_state"]
+          suspicion: number
+          trip_ms: number
+          user_id: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "focus_sessions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      _window: { Args: { p_user: string }; Returns: number[] }
+      _work_block: { Args: { p: string }; Returns: boolean }
       _xp_for_level: { Args: { p_level: number }; Returns: number }
       fn_ack_celebrations: { Args: { p_ids: string[] }; Returns: number }
+      fn_add_commitment: {
+        Args: {
+          p_date: string
+          p_end?: string
+          p_place?: string
+          p_start: string
+          p_title: string
+        }
+        Returns: Json
+      }
       fn_apply_rescale: { Args: { p_date?: string }; Returns: Json }
       fn_apply_template: {
         Args: { p_goal: string; p_template: string }
@@ -1657,6 +1861,7 @@ export type Database = {
           pace_from: string | null
           plan_id: string | null
           timezone: string
+          usable_end: string | null
           user_id: string
         }
         SetofOptions: {
@@ -1737,6 +1942,8 @@ export type Database = {
         Returns: Json
       }
       fn_player: { Args: Record<PropertyKey, never>; Returns: Json }
+      fn_remove_commitment: { Args: { p_block: string }; Returns: Json }
+      fn_replan_travel: { Args: { p_date?: string }; Returns: Json }
       fn_resume_round: {
         Args: { p_at?: string; p_session: string }
         Returns: {
@@ -1892,6 +2099,7 @@ export type Database = {
         | "break"
         | "commute"
         | "buffer"
+        | "commitment"
       goal_domain:
         | "software"
         | "exams"
@@ -2076,6 +2284,7 @@ export const Constants = {
         "break",
         "commute",
         "buffer",
+        "commitment",
       ],
       goal_domain: [
         "software",

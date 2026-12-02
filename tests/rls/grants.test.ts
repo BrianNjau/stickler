@@ -30,6 +30,7 @@ const TZ = 'timestamp with time zone';
 
 const CLIENT = [
   'fn_ack_celebrations(p_ids uuid[])',
+  'fn_add_commitment(p_date date, p_title text, p_start time without time zone, p_end time without time zone, p_place uuid)',
   'fn_apply_rescale(p_date date)',
   'fn_apply_template(p_goal uuid, p_template text)',
   'fn_close_day(p_date date)',
@@ -52,6 +53,8 @@ const CLIENT = [
   `fn_pause_session(p_session uuid, p_at ${TZ})`,
   'fn_pending_celebrations()',
   'fn_player()',
+  'fn_remove_commitment(p_block uuid)',
+  'fn_replan_travel(p_date date)',
   `fn_resume_round(p_session uuid, p_at ${TZ})`,
   'fn_server_time()',
   'fn_split_task(p_task uuid, p_parts jsonb)',
@@ -76,11 +79,25 @@ const POLICY = [
   '_owns_session(p uuid)',
   '_owns_task(p uuid)',
   '_owns_track(p uuid)',
+  '_work_block(p uuid)', // WP9: tasks only ever go into a study block
   'fn_local_date(p_user uuid)', // the totals views (security_invoker) call it as the caller
 ];
 
 const INTERNAL = [
   `_acted_at(p_at ${TZ})`,
+  '_at(m integer)',
+  '_complete_block_inner(p_block uuid)', // behind fn_complete_block, which refuses a commitment first
+  '_day_shape(p_day uuid)',
+  '_derive_travel(p_day uuid)',
+  '_feasibility(p_user uuid, p_date date)',
+  '_floor_min(p_day uuid)',
+  '_impact(p_day uuid, p_before jsonb, p_block uuid)',
+  '_is_work(k block_kind)',
+  '_lowest_task(p_day uuid)',
+  '_mins(t time without time zone)',
+  '_reflow_day(p_day uuid)',
+  `_start_session_inner(p_block uuid, p_preflight boolean, p_intent text, p_skipped boolean, p_id uuid, p_at ${TZ}, p_minutes integer, p_task uuid)`, // behind fn_start_session
+  '_window(p_user uuid)',
   '_award_tokens(p_user uuid, p_amount integer, p_reason text, p_key text)',
   '_award_xp(p_user uuid, p_amount integer, p_reason xp_reason, p_skill text, p_key text, p_meta jsonb)',
   '_destination(p_key text)',

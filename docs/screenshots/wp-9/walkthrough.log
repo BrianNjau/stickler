@@ -1,0 +1,12 @@
+# The WP9 UI on the release web build (the browser at about 09:00)
+
+PASS  Today shows the derived drive to the office: the user’s own 40 minutes for that route (either way round), and says which figure it is
+PASS  it says when study now ends (before the 18:20 drive home)  — 18:20
+PASS  and how many minutes are gone
+PASS  both one-tap options: drop the lowest-priority task, or move it to tomorrow
+PASS  the drive home appears, from the user’s own route time, and says so
+PASS  not possible: the cuts, behind a single button
+PASS  one tap later, the day fits
+PASS  Settings: places, the usual travel time, and the Google opt-in
+PASS  traffic-aware lookups are off by default
+no page errors

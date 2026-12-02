@@ -89,6 +89,8 @@ export interface TodayViewProps {
   banner?: ReactNode;
   /** Nimbus, live (WP7): replaces the day's fixed line when given. */
   mascot?: ReactNode;
+  /** WP9: the day's commitments, the journeys between them, and whether the work still fits. */
+  life?: ReactNode;
   /** Rendered last in the scroll (dev tools). */
   footer?: ReactNode;
 }
@@ -197,6 +199,7 @@ export function TodayView(props: TodayViewProps) {
     takeover,
     banner,
     mascot,
+    life,
     footer,
   } = props;
   const [show, setShow] = useState<'left' | 'done'>('left');
@@ -242,6 +245,7 @@ export function TodayView(props: TodayViewProps) {
 
       {day.kind === 'day' && banner}
       {day.kind === 'day' && <NextHero next={day.next} done={doneCount} total={tasks.length} onStart={onStart} />}
+      {day.kind === 'day' && life}
       {day.kind === 'day' && (
         <View style={styles.section}>
           <View style={styles.sectionHead}>

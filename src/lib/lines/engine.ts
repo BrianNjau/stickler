@@ -13,7 +13,7 @@
 // so a line never repeats sooner than the pool allows and the engine never goes quiet.
 import type { Domain, LineDef, LineEvent, Persona, Tier } from '../../content/lines';
 
-export type VarName = 'skill' | 'xp' | 'count' | 'name';
+export type VarName = 'skill' | 'xp' | 'count' | 'name' | 'time' | 'minutes' | 'factor';
 export type Vars = Partial<Record<VarName, string | number>>;
 
 export interface HistoryEntry {
@@ -40,6 +40,22 @@ export interface Picked {
   /** The body with its variables filled in. */
   text: string;
 }
+
+/**
+ * Where the Snitch has no jurisdiction: a commitment (cooking, going home, an errand, the gym) and
+ * whether the day fits around it. He has no lines for these, the engine never picks one for him,
+ * and none of his machinery (suspicion, the REC bar, infractions) runs on a commitment: no session
+ * can start on one (fn_start_session refuses). tests/unit/snitchJurisdiction.test.ts holds all of it.
+ */
+export const SNITCH_HAS_NO_SAY: readonly LineEvent[] = [
+  'commitment_added',
+  'commitment_cost',
+  'feasibility_fits',
+  'feasibility_tight',
+  'feasibility_not_possible',
+  'learned_known',
+  'learned_unknown',
+];
 
 /** A line may not repeat within this many picks of the same event (when the pool is big enough). */
 export const WINDOW = 20;
@@ -104,6 +120,8 @@ export function pickLine(
   event: LineEvent,
   o: PickOptions,
 ): { pick: Picked | null; history: HistoryEntry[] } {
+  // A commitment is outside the Snitch's jurisdiction: whatever the library holds, he says nothing.
+  if (persona === 'snitch' && SNITCH_HAS_NO_SAY.includes(event)) return { pick: null, history: [...history] };
   const pool = poolOf(library, persona, event, o).map((line) => ({ line, key: lineKey(line) }));
   if (pool.length === 0) return { pick: null, history: [...history] };
 

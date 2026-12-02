@@ -94,7 +94,10 @@ export function TaskSheet({
   );
 }
 
-export type Capture = { kind: 'task'; title: string; priority: TaskPriority } | { kind: 'tangent'; body: string };
+/** A task carries its estimate, so the day can say at once what it costs (WP9). */
+export type Capture = { kind: 'task'; title: string; priority: TaskPriority; minutes: number } | { kind: 'tangent'; body: string };
+
+const MINUTES = [10, 20, 30, 45, 60].map((m) => ({ value: m, label: `${m}` }));
 
 /** The FAB: one sheet, two choices — a task into the current block, or a tangent into the parking lot. */
 export function CaptureSheet({
@@ -112,14 +115,16 @@ export function CaptureSheet({
   const [kind, setKind] = useState<'task' | 'tangent'>(blockTitle ? 'task' : 'tangent');
   const [text, setText] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('side');
+  const [minutes, setMinutes] = useState(20);
   const asTask = kind === 'task' && !!blockTitle;
 
   const submit = () => {
     const v = text.trim();
     if (!v) return;
-    onCapture(asTask ? { kind: 'task', title: v, priority } : { kind: 'tangent', body: v });
+    onCapture(asTask ? { kind: 'task', title: v, priority, minutes } : { kind: 'tangent', body: v });
     setText('');
     setPriority('side');
+    setMinutes(20);
     onClose();
   };
 
@@ -152,6 +157,10 @@ export function CaptureSheet({
             {copy.capture.priorityLabel}
           </Text>
           <Segmented label={copy.capture.priorityLabel} options={PRIORITIES} value={priority} onChange={setPriority} />
+          <Text variant="label" color="ink3">
+            {copy.capture.minutesLabel}
+          </Text>
+          <Segmented label={copy.capture.minutesLabel} options={MINUTES} value={minutes} onChange={setMinutes} />
         </View>
       )}
       <Button label={asTask ? copy.capture.taskCta : copy.capture.tangentCta} onPress={submit} disabled={!text.trim()} />

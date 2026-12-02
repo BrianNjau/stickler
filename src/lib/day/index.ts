@@ -3,9 +3,12 @@ export { fetchDay, fetchToday, type DayData, type Tangent } from './load';
 export {
   canSplit,
   currentBlock,
+  isFocusBlock,
   nextPriority,
   tasksOf,
   type DayBlock,
+  type DayLeg,
+  type LegSource,
   type DayOp,
   type DayTask,
   type TaskPriority,

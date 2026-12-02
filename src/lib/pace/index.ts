@@ -58,7 +58,7 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 function factsOf(d: DayData | undefined, a: Account | null): DayFacts | null {
   if (d?.kind !== 'day') return null;
-  return { date: d.localDate, restDay: (a?.settings.rest_days ?? [0]).includes(weekday(d.localDate)), closed: !!d.closed, blocks: d.blocks, paceFrom: d.paceFrom ?? null };
+  return { date: d.localDate, restDay: (a?.settings.rest_days ?? [0]).includes(weekday(d.localDate)), closed: !!d.closed, blocks: d.blocks, paceFrom: d.paceFrom ?? null, realEnd: d.usableEnd ?? null };
 }
 
 // ── the plan, persisted per user ─────────────────────────────────────────────────────────────────

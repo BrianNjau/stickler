@@ -13,8 +13,8 @@ import { pathToFileURL } from 'node:url';
 import { LIBRARY } from '../src/content/lines.ts';
 import { DEFAULT_COOLDOWN_MINUTES, lineKey, lineUuid } from '../src/lib/lines/engine.ts';
 
-/** WP7 wrote 15_mascot_lines.sql; WP7.1 (the comedy rewrite) writes this one. */
-export const LINES_MIGRATION = '17_lines_comedy.sql';
+/** WP7 wrote 15_mascot_lines.sql, WP7.1 17_lines_comedy.sql; WP9 (commitments and feasibility) writes this one. */
+export const LINES_MIGRATION = '22_lines_commitments.sql';
 
 const q = (s: string | null | undefined) => (s == null ? 'null' : `'${s.replace(/'/g, "''")}'`);
 
@@ -26,7 +26,7 @@ export function librarySql(): string {
   const ids = LIBRARY.map((l) => `'${lineUuid(lineKey(l))}'`);
   return `-- GENERATED from src/content/lines.ts by scripts/gen-lines-sql.ts. Do not edit by hand.
 --
--- The mascot line library (WP7, rewritten to the comedy standard in WP7.1). character_lines holds
+-- The mascot line library (WP7, rewritten to the comedy standard in WP7.1, commitments and feasibility in WP9). character_lines holds
 -- exactly the lines the app speaks, each under an id derived from its key
 -- (persona.event.domain.hash-of-words), so a pick recorded in line_history on one device cools the
 -- line down on every device. A full, idempotent replace: every line is upserted and the lines that

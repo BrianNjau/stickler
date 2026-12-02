@@ -120,7 +120,7 @@ describe('the comedy standard', () => {
   });
 
   test('only the supported template variables, and no line is said twice', () => {
-    const bad = LIBRARY.flatMap((l) => varsOf(l.body).filter((v) => !['skill', 'xp', 'count', 'name'].includes(v)).map((v) => `{${v}} in ${l.body}`));
+    const bad = LIBRARY.flatMap((l) => varsOf(l.body).filter((v) => !['skill', 'xp', 'count', 'name', 'time', 'minutes', 'factor'].includes(v)).map((v) => `{${v}} in ${l.body}`));
     assert.deepEqual(bad, []);
     const bodies = LIBRARY.map((l) => `${l.persona}|${l.body}`);
     assert.equal(new Set(bodies).size, bodies.length, 'a line appears twice');
@@ -144,7 +144,7 @@ describe('coverage', () => {
     const pairs = [...new Set(LIBRARY.map((l) => `${l.persona}.${l.event}`))];
     for (const pe of pairs) {
       const [p, e] = pe.split('.') as [Persona, LineEvent];
-      const vars = { skill: 'Cloud', xp: 40, count: 3, name: 'Sam' };
+      const vars = { skill: 'Cloud', xp: 40, count: 3, name: 'Sam', time: '18:20', minutes: 40, factor: 1.4 };
       for (const level of [0, 1, 2, 3]) assert.ok(poolOf(LIBRARY, p, e, { humourLevel: level, domain: null, vars }).length >= 2, `${pe} at humour ${level}`);
     }
   });

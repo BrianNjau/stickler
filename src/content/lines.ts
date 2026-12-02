@@ -28,7 +28,13 @@
 // From level 2 up, the user's own tier is the lean (engine: OWN_TIER_LEAN), so level 3 is mostly
 // unhinged, not occasionally.
 //
-// TEMPLATE VARIABLES: {skill} {xp} {count} {name}. A line whose variable isn't supplied is skipped.
+// TEMPLATE VARIABLES: {skill} {xp} {count} {name} {time} {minutes} {factor}. A line whose variable
+// isn't supplied is skipped.
+//
+// COMMITMENTS AND FEASIBILITY (WP9). The voice is a competent assistant who has already done the
+// sums and offers the next move: specific about times, never scolding, never implying that having a
+// life is a failure of discipline. Nimbus owns these, and rewards the honesty: telling the app about
+// dinner is good planning. The Snitch has no jurisdiction over a commitment (SNITCH_HAS_NO_SAY, src/lib/lines/engine.ts).
 
 export type Persona = 'nimbus' | 'snitch';
 export type Domain = 'software' | 'exams' | 'business' | 'fitness' | 'creative' | 'academic' | 'career' | 'admin';
@@ -58,7 +64,15 @@ export type LineEvent =
   | 'level_up'
   | 'day_done'
   | 'roast'
-  | 'quiet_skill';
+  | 'quiet_skill'
+  // WP9: the day that includes your life. Nimbus only: the Snitch has no jurisdiction here.
+  | 'commitment_added'
+  | 'commitment_cost'
+  | 'feasibility_fits'
+  | 'feasibility_tight'
+  | 'feasibility_not_possible'
+  | 'learned_known'
+  | 'learned_unknown';
 
 export interface LineDef {
   persona: Persona;
@@ -471,6 +485,104 @@ const nimbus: LineDef[] = [
     3: [
       '{skill} has been so quiet I checked it had a pulse. It does. Skills don’t have pulses. I’m worried about what I found.',
       '{skill}: {xp} XP. It has started writing poetry. Bleak poetry. One block and it’ll stop. Probably.',
+    ],
+  }),
+
+  // ── WP9: the day that includes your life ─────────────────────────────────────────────────────
+  // A commitment told to the app: honesty, rewarded.
+  ...set('nimbus', 'commitment_added', {
+    0: ['Added to your day.', 'On the day now.', 'Noted. The day works around it.'],
+    1: [
+      'Added. Telling me about it is the planning.',
+      'On the day. Now I can count around it instead of pretending it isn’t there.',
+      'Good. Real life, written down, is just a better plan.',
+    ],
+    2: [
+      'Added. A plan that knows about dinner is a plan that survives dinner.',
+      'Noted. Clouds have commitments too. Mine is mostly drifting towards Wales on Thursdays.',
+      'Thank you for telling me. Most evenings ambush people. This one won’t.',
+    ],
+    3: [
+      'Added. Pretending life doesn’t happen is how calendars end up in therapy.',
+      'Noted. In another universe you didn’t mention it, and that version of you is doing arithmetic in a car park.',
+    ],
+  }),
+  // What it cost the rest of the day: {time} is when study now ends, {minutes} what went.
+  ...set('nimbus', 'commitment_cost', {
+    0: ['Study now ends at {time}. {minutes} minutes are gone.', 'Study ends at {time} now: {minutes} minutes less.'],
+    1: [
+      'Study now ends at {time}. That’s {minutes} minutes gone, and I’ve done the sums so you don’t have to.',
+      'The day gives up {minutes} minutes for it. Study now stops at {time}.',
+    ],
+    2: [
+      'Done the arithmetic: study ends at {time}, {minutes} minutes are gone. Pick one below and we’re square.',
+      '{minutes} minutes have left the building. Study now wraps up at {time}.',
+    ],
+    3: [
+      'Study now ends at {time}. The {minutes} minutes didn’t vanish, they became a life. Pick what gives.',
+      '{minutes} minutes traded for the real world at the usual rate. Study closes at {time}.',
+    ],
+  }),
+  // The verdict ({minutes}: spare, for fits; short, for not possible).
+  ...set('nimbus', 'feasibility_fits', {
+    0: ['It fits.', 'Fits, with {minutes} minutes spare.'],
+    1: ['It fits, with {minutes} minutes to spare.', 'Fits. Nothing to move.'],
+    2: ['Fits, with {minutes} minutes spare. I checked twice. Once from slightly higher up.', 'It all fits. The day and the work have agreed to get along.'],
+    3: [
+      'It fits. A rare alignment. Astronomers have been notified. Astronomers did not care.',
+      'Fits, {minutes} minutes spare. Somewhere a version of this day is impossible. Not this one.',
+    ],
+  }),
+  ...set('nimbus', 'feasibility_tight', {
+    0: ['It fits, with nothing spare.', 'Tight: no slack today.'],
+    1: ['That holds, but with nothing spare. One interruption and the evening wins.', 'It fits exactly. No room for a long phone call.'],
+    2: ['It holds, just. Leave nothing to chance, including the kettle.', 'It fits the way a sofa fits through a door: technically, and with a lot of breathing in.'],
+    3: [
+      'It fits with zero slack. One interruption and the evening wins, and the evening has been training for this.',
+      'Tight. Physics says it fits. Physics has never met a Tuesday.',
+    ],
+  }),
+  ...set('nimbus', 'feasibility_not_possible', {
+    0: ['That’s {minutes} minutes more than the day holds.', 'It doesn’t fit today. Here is what to move.'],
+    1: ['That’s {minutes} minutes more than the day has. Move these and it fits.', 'It doesn’t fit. Not a judgement, just arithmetic. Here’s the way out.'],
+    2: [
+      'The day is {minutes} minutes short. I’ve picked what moves to tomorrow. One tap.',
+      'Doesn’t fit. Nobody fails a sum, the sum just is. Here’s what to move.',
+    ],
+    3: [
+      'This day needs {minutes} more minutes than exist. I asked the universe for extra. It said no, rudely. Move these instead.',
+      'Doesn’t fit. Time is the one thing even clouds can’t make more of. Tomorrow can take these.',
+    ],
+  }),
+  // The learned numbers, with the weekly review's rule: a factor only from 20 timed tasks.
+  ...set('nimbus', 'learned_known', {
+    0: ['Planned at {factor}× your estimates, {minutes} min to start.', 'You need about {factor}× your estimates. Planned for.'],
+    1: [
+      'You usually need {factor}× your estimates and about {minutes} minutes to actually start. I’ve planned for that.',
+      'Your tasks take {factor}× what you guess, and starting takes {minutes} minutes. It’s in the plan.',
+    ],
+    2: [
+      'You usually need {factor}× your estimates and about {minutes} minutes to get going. Everyone does. It’s planned in.',
+      'From your own timings: {factor}× the estimate, {minutes} minutes to settle. The day is built on that, not on hope.',
+    ],
+    3: [
+      'You take {factor}× your estimates and {minutes} minutes to start. Sunlight takes eight minutes to get here and nobody hurries the sun.',
+      'Measured: {factor}× your estimates, {minutes} minutes to start. I’ve stopped believing estimates. I believe the clock.',
+    ],
+  }),
+  ...set('nimbus', 'learned_unknown', {
+    0: ['{count} of 20 timed tasks so far. No factor yet.', 'Not enough timings yet to adjust your estimates.'],
+    1: [
+      'I’ve timed {count} of the 20 tasks I need before I adjust anything. Until then, your estimates stand.',
+      'Not enough timed tasks yet ({count} of 20). I won’t guess a factor.',
+    ],
+    2: [
+      '{count} timed tasks so far. At 20 I’ll know how long things really take you. Until then I’m not making it up.',
+      'I don’t know your pace yet: {count} of 20 timed tasks. Guessing would be easy and wrong.',
+    ],
+    3: [
+      'I have {count} of the 20 timed tasks I need. Any number I gave you now would be astrology.',
+      '{count} of 20. Ask me before then and I’ll just describe a cloud.',
     ],
   }),
 ];

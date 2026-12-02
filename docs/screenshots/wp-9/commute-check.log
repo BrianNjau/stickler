@@ -1,0 +1,15 @@
+# commute-check against the deployed function (hosted): off by default, no key, cache, quota
+
+account ready; the day 2026-12-04 has a leg Home → Office arriving 08:00 (07:30 departure at the default 30 min)
+PASS  traffic-aware times off (the default): commute-check looks nothing up  — []
+PASS  and the leg is the user’s default 30 minutes
+PASS  no GOOGLE_MAPS_API_KEY: logged as no_key, no call  — [{"leg":"7efb48c2-aef4-47c5-8026-bf85e4116a96","outcome":"no_key"}]
+PASS  falls back to the user’s own time, and the verdict still comes back  — 30 min (default), tight
+PASS  a cached route is served from travel_cache: no API call  — [{"leg":"4901e926-2129-429c-a4b2-e272647f6063","outcome":"cache","source":"traffic"}]
+PASS  with the cached traffic-aware figure (39 min), labelled as such  — 07:21–08:00, 39 min (traffic)
+PASS  the second identical check: cache again, still no API call  — [{"leg":"d3c11ecc-5b4a-4f52-9677-90993f494ec2","outcome":"cache","source":"traffic"}]
+PASS  travel_lookups shows two cache hits and no live call  — ["cache","cache"]
+PASS  eight live calls already today: the ninth is refused (quota), no call  — [{"leg":"55ec38cc-2e6c-45ae-a576-fe4e05961807","outcome":"quota"}]
+PASS  the day still has its leg and its verdict  — 39 min (traffic), tight
+  leg after the quota run: 07:21–08:00 39 min (traffic)
+all passed

@@ -1,18 +1,19 @@
 // supabase/functions/commute-check/index.ts
-// Travel time for a day's legs, with a shared cache so the same route is only ever paid for once
-// per 15-minute departure bucket. Then it recomputes feasibility for that day.
+// The day's travel, checked: once on day open and on demand, never polled.
 //
-// secrets: GOOGLE_MAPS_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
+// Free by default: the day's legs already have the user's own travel times (fn_replan_travel). This
+// only asks Google when the user has turned commute_assist_on on, and then only for a leg the
+// shared cache can't answer, under MAX_CALLS_PER_USER_PER_DAY. Without a key, with the quota spent
+// or with a failed call, the leg keeps the user's default and the day carries on: a lookup never
+// stops a day generating or a block starting.
 //
-// Cost control (Directions is billed per request):
-//   * cache key = origin cell (3dp ≈ 110 m) + dest cell + mode + 15-min bucket, TTL 24 h
-//   * hard cap of MAX_CALLS_PER_USER_PER_DAY live calls per user
-//   * the client calls this at most once per block per day, and on explicit "re-check" taps
+// Every lookup made or avoided is logged to travel_lookups (live, cache, quota, no_key, failed).
+//
+// secrets: GOOGLE_MAPS_API_KEY (optional), SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const MAX_CALLS_PER_USER_PER_DAY = 20;
-const CACHE_TTL_MS = 24 * 3600 * 1000;
+import { bucketFor, cacheKey, CACHE_TTL_MS, directionsUrl, figureFrom, legOf, lookupDeparture, mayCall, queryDeparture, type Figure, type Outcome } from '../_shared/travel.ts';
 
 Deno.serve(async (req) => {
   const auth = req.headers.get('Authorization') ?? '';
@@ -20,89 +21,110 @@ Deno.serve(async (req) => {
   const asUser = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: auth } },
   });
-  const { data: { user } } = await asUser.auth.getUser();
+  const {
+    data: { user },
+  } = await asUser.auth.getUser();
   if (!user) return json({ error: 'unauthorized' }, 401);
 
-  const { local_date } = await req.json();
+  let body: { local_date?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    // no body: today
+  }
+  const { data: today } = await asUser.rpc('fn_local_date', { p_user: user.id });
+  const localDate = body.local_date ?? (today as string);
 
-  const { data: day } = await asUser.from('day_plans').select('id, local_date, timezone')
-    .eq('local_date', local_date).single();
-  if (!day) return json({ error: 'no day plan' }, 404);
+  const { data: settings } = await asUser.from('user_settings').select('commute_assist_on').eq('user_id', user.id).single();
+  const { data: day } = await asUser.from('day_plans').select('id, local_date, timezone').eq('user_id', user.id).eq('local_date', localDate).maybeSingle();
 
-  const { data: legs } = await asUser.from('commute_legs')
-    .select('*, from_place:places!commute_legs_from_place_id_fkey(*), to_place:places!commute_legs_to_place_id_fkey(*)')
-    .eq('day_plan_id', day.id);
-
+  const lookups: { leg: string; outcome: Outcome; source?: string }[] = [];
   let liveCalls = 0;
-  for (const leg of legs ?? []) {
-    if (!leg.from_place || !leg.to_place) continue;
-    const bucket = bucketFor(day.local_date, leg.depart_local, day.timezone);
-    const key = {
-      origin_cell: cell(leg.from_place.lat, leg.from_place.lng),
-      dest_cell:   cell(leg.to_place.lat, leg.to_place.lng),
-      mode: leg.mode, depart_bucket: bucket.toISOString(),
-    };
 
-    const { data: hit } = await admin.from('travel_cache').select('*')
-      .match(key).gte('fetched_at', new Date(Date.now() - CACHE_TTL_MS).toISOString()).maybeSingle();
+  if (day) {
+    const { data: legs } = await asUser
+      .from('commute_legs')
+      .select('*, from_place:places!commute_legs_from_place_id_fkey(lat, lng), to_place:places!commute_legs_to_place_id_fkey(lat, lng)')
+      .eq('day_plan_id', day.id);
+    const key = Deno.env.get('GOOGLE_MAPS_API_KEY') ?? '';
+    const since = new Date();
+    since.setUTCHours(0, 0, 0, 0);
+    const { count } = await admin.from('travel_lookups').select('id', { count: 'exact', head: true }).eq('user_id', user.id).eq('outcome', 'live').gte('created_at', since.toISOString());
+    let liveToday = count ?? 0;
 
-    let seconds = hit?.duration_traffic_s ?? hit?.duration_s ?? null;
+    for (const leg of legs ?? []) {
+      if (!leg.from_place || !leg.to_place) continue;
+      // Off: the user's own times stand, and nothing is looked up (or logged) at all.
+      if (!settings?.commute_assist_on) continue;
+      // keyed on the departure the user's own time implies: stable, whatever Google said last time
+      const depart = leg.own_s && leg.arrive_local ? lookupDeparture(String(leg.arrive_local).slice(0, 5), leg.own_s) : String(leg.depart_local).slice(0, 5);
+      const bucket = bucketFor(day.local_date, depart, day.timezone);
+      const k = cacheKey(leg.from_place, leg.to_place, leg.mode, bucket);
+      const log = (outcome: Outcome, f?: Figure | null) => {
+        lookups.push({ leg: leg.id, outcome, source: f?.source });
+        return admin.from('travel_lookups').insert({
+          user_id: user.id,
+          leg_id: leg.id,
+          outcome,
+          ...k,
+          duration_s: f?.static_s ?? null,
+          duration_traffic_s: f?.traffic_s ?? null,
+        });
+      };
 
-    if (seconds == null) {
-      if (liveCalls >= MAX_CALLS_PER_USER_PER_DAY) continue;
-      liveCalls++;
-      const url = new URL('https://maps.googleapis.com/maps/api/directions/json');
-      url.searchParams.set('origin', `${leg.from_place.lat},${leg.from_place.lng}`);
-      url.searchParams.set('destination', `${leg.to_place.lat},${leg.to_place.lng}`);
-      url.searchParams.set('mode', leg.mode);
-      if (leg.mode === 'driving') {
-        url.searchParams.set('departure_time', String(Math.floor(bucket.getTime() / 1000)));
-        url.searchParams.set('traffic_model', 'pessimistic'); // plans fail on optimism, not traffic
+      let figure: Figure | null = null;
+      const { data: hit } = await admin.from('travel_cache').select('duration_s, duration_traffic_s').match(k).gte('fetched_at', new Date(Date.now() - CACHE_TTL_MS).toISOString()).maybeSingle();
+      if (hit) {
+        figure = figureFrom(hit.duration_s, hit.duration_traffic_s);
+        await log('cache', figure);
+      } else {
+        const may = mayCall({ assistOn: true, hasKey: !!key, liveToday });
+        if (may !== 'go') {
+          await log(may as Outcome);
+        } else {
+          try {
+            liveToday++;
+            liveCalls++;
+            const answer = await fetch(directionsUrl(leg.from_place, leg.to_place, leg.mode, queryDeparture(bucket, Date.now()), key)).then((r) => r.json());
+            const got = legOf(answer);
+            figure = got ? figureFrom(got.duration, got.traffic) : null;
+            if (figure) {
+              await admin
+                .from('travel_cache')
+                .upsert({ ...k, duration_s: got!.duration ?? figure.seconds, duration_traffic_s: got!.traffic, fetched_at: new Date().toISOString() }, { onConflict: 'origin_cell,dest_cell,mode,depart_bucket' });
+              await log('live', figure);
+            } else {
+              await log('failed');
+            }
+          } catch {
+            await log('failed');
+          }
+        }
       }
-      url.searchParams.set('key', Deno.env.get('GOOGLE_MAPS_API_KEY')!);
-
-      const r = await fetch(url).then((x) => x.json());
-      const leg0 = r?.routes?.[0]?.legs?.[0];
-      if (!leg0) continue;
-      seconds = leg0.duration_in_traffic?.value ?? leg0.duration?.value;
-
-      await admin.from('travel_cache').upsert({
-        ...key, duration_s: leg0.duration?.value, duration_traffic_s: leg0.duration_in_traffic?.value ?? null,
-        fetched_at: new Date().toISOString(),
-      }, { onConflict: 'origin_cell,dest_cell,mode,depart_bucket' });
+      if (figure) {
+        await admin
+          .from('commute_legs')
+          .update({ duration_s: figure.seconds, source: figure.source, static_s: figure.static_s, buffer_s: figure.buffer_s, checked_at: new Date().toISOString() })
+          .eq('id', leg.id);
+      }
     }
-
-    await admin.from('commute_legs').update({ duration_s: seconds }).eq('id', leg.id);
   }
 
-  const { data: feasibility } = await asUser.rpc('fn_feasibility', { p_date: local_date });
-  const { data: cuts } = feasibility?.verdict === 'not_possible'
-    ? await asUser.rpc('fn_suggest_cuts', { p_date: local_date })
-    : { data: [] };
+  // The travel laid out again with whatever figures stand, the study fitted round it, and the verdict.
+  const { data: impact, error } = await asUser.rpc('fn_replan_travel', { p_date: localDate });
+  if (error) return json({ error: error.message }, 400);
+  const feasibility = (impact as { feasibility?: { verdict?: string } })?.feasibility;
+  const { data: cuts } = feasibility?.verdict === 'not_possible' ? await asUser.rpc('fn_suggest_cuts', { p_date: localDate }) : { data: [] };
 
-  await admin.from('events').insert({ user_id: user.id, name: 'commute_checked',
-    props: { local_date, live_calls: liveCalls, verdict: feasibility?.verdict } });
+  await admin.from('events').insert({
+    user_id: user.id,
+    name: 'commute_checked',
+    props: { local_date: localDate, live_calls: liveCalls, verdict: feasibility?.verdict ?? null, lookups: lookups.map((l) => l.outcome) },
+  });
 
-  return json({ feasibility, cuts, live_calls: liveCalls });
+  return json({ ...(impact as object), cuts: cuts ?? [], lookups, live_calls: liveCalls });
 });
 
-const cell = (lat: number, lng: number) => `${(+lat).toFixed(3)},${(+lng).toFixed(3)}`;
-
-function bucketFor(date: string, time: string, tz: string) {
-  // build the local departure instant, then round down to 15 minutes
-  const d = new Date(`${date}T${time}`);
-  const offsetMin = tzOffsetMinutes(d, tz);
-  const utc = new Date(d.getTime() - offsetMin * 60000);
-  utc.setUTCMinutes(Math.floor(utc.getUTCMinutes() / 15) * 15, 0, 0);
-  return utc;
-}
-function tzOffsetMinutes(at: Date, tz: string) {
-  const dtf = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false,
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  const p = Object.fromEntries(dtf.formatToParts(at).map((x) => [x.type, x.value]));
-  const asUTC = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
-  return (asUTC - at.getTime()) / 60000;
-}
 function json(b: unknown, status = 200) {
   return new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
 }
