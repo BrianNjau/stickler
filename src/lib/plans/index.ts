@@ -13,6 +13,7 @@ export {
   type DraftPointer,
   type GoalPatch,
 } from './goals';
+export { cleanDestination, DESTINATION_MAX, DESTINATION_MIN } from './destination';
 export { firstShape, suggestShape, summariseShape, type PlanShape } from './shapes';
 export { listShapes } from './templates';
 export { titleFrom } from './titles';

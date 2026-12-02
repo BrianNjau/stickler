@@ -56,6 +56,8 @@ export const todayCopy = {
   levelUpLine: (level: number) => `Level ${level}. I’d throw confetti but I’m mostly water vapour. Here, have some anyway.`,
   noPlan: { line: 'No plan yet. Say what you want in your own words and Stickler builds the days.', action: 'Set your first goal' },
   future: (weekday: string) => ({ line: `${weekday} isn’t planned yet. Each day is planned the evening before.`, action: 'Back to today' }),
+  /** A plan started after today's workday window closed: today has no blocks, tomorrow is the first day. */
+  startsTomorrow: (time: string) => ({ line: `Today’s window has closed, so your plan starts tomorrow at ${time}. Nothing to catch up on.`, action: 'See tomorrow' }),
   past: (weekday: string) => ({ line: `${weekday} is done and filed. Today is the one you can still change.`, action: 'Back to today' }),
   loadFailed: { message: 'Today didn’t load. Your connection dropped on the way.', action: 'Try again' },
   levelUp: 'Level up',

@@ -17,7 +17,8 @@
     "check:release": "node scripts/check-release.mjs",
     "build:web": "expo export --platform web",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types typescript --local > shared/database.types.ts",
+    "db:types": "node --experimental-strip-types scripts/check-generated.ts --write types",
+    "check:generated": "node --experimental-strip-types scripts/check-generated.ts",
     "test": "node --experimental-strip-types --test \"tests/unit/**/*.test.ts\"",
     "test:rls": "node --experimental-strip-types --test \"tests/rls/**/*.test.ts\""
   },

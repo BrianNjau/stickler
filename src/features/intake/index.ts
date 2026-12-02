@@ -3,4 +3,4 @@ export { GeneratingStep } from './GeneratingStep';
 export { IntakeProvider, useIntake } from './IntakeContext';
 export { ReviewScreen } from './ReviewScreen';
 export { ShapeStep } from './ShapeStep';
-export { GoalStep, HorizonStep, HoursStep, WhyStep } from './steps';
+export { DestinationStep, GoalStep, HorizonStep, HoursStep, WhyStep } from './steps';

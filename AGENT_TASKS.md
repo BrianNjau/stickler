@@ -275,6 +275,27 @@ The line library rewritten to the brief: Family Guy without the cursing, with so
 
 **Done when:** the no-repeat and content tests pass with the narrowed rule, and the PR shows twenty lines per mascot per tier.
 
+## WP11.1 — Generated files, the session screen, the destination, a day that starts now (1 day)
+- **Generated files are verified in CI.** `pnpm check:generated` (scripts/check-generated.ts) regenerates each file and fails if the committed copy differs by a single line:
+  - `shared/database.types.ts`, from the linked project;
+  - the line-library migration;
+  - the root doc mirrors.
+  
+  It fails rather than skips when it cannot generate. CI needs the `SUPABASE_ACCESS_TOKEN` secret and the `SUPABASE_PROJECT_ID` variable.
+- **A mascot line never squeezes the session screen.**
+  - The ring, Pause and × have fixed sizes from the screen alone (`src/features/session/layout.ts`).
+  - The line clamps to its box and expands on a tap.
+  - Tested at the largest text size with the longest line in the library.
+- **The destination.** `goals.destination` holds what finishing gets the user, in their own words.
+  - It is asked at intake (step 2), with examples offered and free text accepted.
+  - It is shown at the top of the Path, with each track's progress toward it.
+  - Goals without one are asked once, in place, on the Path; nothing is invented.
+- **A day generated after its window has started begins now** (migration 18).
+  - The capacity is fitted into the time left; after the window closes, today has no blocks.
+  - Pace (`fn_pace` and the app) never counts blocks that were past when the day was laid out (`day_plans.pace_from`).
+
+**Done when:** the check fails on a stale file; the layout test passes at the largest text size; a fresh mid-morning account has a sane day with no behind-pace banner; and the destination is captured at intake, rendered on the Path, and asked in place on an existing account.
+
 ---
 
 ## Testing and quality gates

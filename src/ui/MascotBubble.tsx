@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 
 import { useSnitchEnabled } from './mascotPrefs';
@@ -46,7 +46,17 @@ interface Common {
   avatar?: boolean;
   /** Which side the speaker sits on. The bubble's 4 px tail corner points at them. */
   side?: 'left' | 'right';
+  /**
+   * Where space is tight (the session screen): the line shows at most this many lines and a tap
+   * reads it all, so a long line yields instead of pushing anything else out of the way.
+   */
+  maxLines?: number;
+  /** The line needs more than maxLines at this text size: say so, and make the bubble expandable. */
+  truncated?: boolean;
 }
+
+/** The bubble's own two words (UI, not mascot copy). */
+export const bubbleCopy = { more: 'Tap to read it all', less: 'Show less', hint: 'Shows the whole line' } as const;
 
 type BubbleProps =
   | (Common & { persona: 'nimbus'; mood?: NimbusMood; tint?: 'sky' | 'butter' | 'mint' })
@@ -67,8 +77,12 @@ export function MascotBubble(props: BubbleProps) {
 
 function Bubble(props: BubbleProps) {
   const { tint: tintOf } = useTheme();
-  const { children, avatar = true, side = 'left' } = props;
+  const { children, avatar = true, side = 'left', maxLines, truncated = false } = props;
   const { text: typed, pop, origin } = useSpeaking(children, side);
+  // A clamped line expands on a tap (and collapses on another). A new line arrives collapsed: the
+  // caller keys the bubble by its text.
+  const [expanded, setExpanded] = useState(false);
+  const clamp = maxLines && !expanded ? maxLines : undefined;
   // The untyped rest is laid out but invisible, so the bubble never resizes while it types.
   const line = (
     <>
@@ -85,11 +99,14 @@ function Bubble(props: BubbleProps) {
         { bg: palette.light.snitchBg, fg: palette.light.inkOn };
 
   return (
-    <View
+    <Pressable
+      disabled={!truncated}
+      onPress={() => setExpanded((e) => !e)}
       style={[styles.row, side === 'right' && styles.reverse]}
       accessible
       accessibilityRole="text"
       accessibilityLabel={`${who} says: ${children}`}
+      accessibilityHint={truncated ? bubbleCopy.hint : undefined}
       accessibilityLiveRegion="polite"
     >
       {avatar &&
@@ -111,16 +128,21 @@ function Bubble(props: BubbleProps) {
           {who}
         </Text>
         {props.persona === 'nimbus' ? (
-          <Text variant="small" fg={look.fg}>
+          <Text variant="small" fg={look.fg} numberOfLines={clamp}>
             {line}
           </Text>
         ) : (
-          <Text variant="mono" fg={look.fg} style={styles.snitchText}>
+          <Text variant="mono" fg={look.fg} style={styles.snitchText} numberOfLines={clamp}>
             {line}
           </Text>
         )}
+        {truncated && (
+          <Text variant="label" fg={look.fg} style={styles.more}>
+            {expanded ? bubbleCopy.less : bubbleCopy.more}
+          </Text>
+        )}
       </Animated.View>
-    </View>
+    </Pressable>
   );
 }
 
@@ -137,5 +159,6 @@ const styles = StyleSheet.create({
   tailLeft: { borderBottomLeftRadius: 4 },
   tailRight: { borderBottomRightRadius: 4 },
   ghost: { opacity: 0 },
+  more: { opacity: 0.7 },
   snitchText: { textTransform: 'uppercase', fontSize: 13, lineHeight: 19 },
 });

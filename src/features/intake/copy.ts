@@ -1,7 +1,7 @@
 // Goal intake and plan review copy. Mascot banter lives here as data, like character_lines.
 import type { GoalHorizon } from '@/lib/plans';
 
-export const STEPS = 4;
+export const STEPS = 5;
 
 export const intakeCopy = {
   goal: {

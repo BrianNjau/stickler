@@ -3,7 +3,7 @@ export { Button, type ButtonProps, type ButtonVariant } from './Button';
 export { Card, type CardProps } from './Card';
 export { Chips, type ChipsProps } from './Chips';
 export { haptic, type HapticEvent } from './haptics';
-export { MascotBubble } from './MascotBubble';
+export { bubbleCopy, MascotBubble } from './MascotBubble';
 export { MascotPrefsProvider, useMascotPrefs, useSnitchEnabled } from './mascotPrefs';
 export { Nimbus, type NimbusMood, type NimbusProps } from './mascots/Nimbus';
 export { Snitch, type SnitchMood, type SnitchProps } from './mascots/Snitch';

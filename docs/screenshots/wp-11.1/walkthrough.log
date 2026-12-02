@@ -1,0 +1,18 @@
+browser timezone Etc/GMT+2: local time 10:58
+PASS  the destination is intake step 2 of 5
+PASS  an example fills the field, editable
+PASS  Today: no behind-pace banner on a plan started mid-morning
+  plan started at 10:58 local; today: study 11:00–11:50, break 11:50–12:05, study 12:05–12:50, break 12:50–13:05, review 13:05–13:30; pace_from 10:58:00
+PASS  the day starts now, not at 08:00  — 11:00:00
+PASS  and fits inside the window
+PASS  fn_pace: zero behind  — {"total":5,"expected":0,"behind":0}
+PASS  the destination is stored on the goal, in the user’s words  — My licence, and driving myself to work instead of two buses
+PASS  the Path shows the destination at the top
+PASS  with every track’s progress toward it
+PASS  an existing account is asked once, in place, at the top of the Path
+PASS  nothing is invented in the meantime
+PASS  still blank until the user answers
+PASS  answered: the question is gone and the destination is the card
+PASS  stored on that goal
+PASS  asked once: not again after a reload
+no page errors

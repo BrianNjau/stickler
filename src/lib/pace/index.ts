@@ -58,7 +58,7 @@ const weekday = (date: string) => new Date(`${date}T12:00:00Z`).getUTCDay();
 
 function factsOf(d: DayData | undefined, a: Account | null): DayFacts | null {
   if (d?.kind !== 'day') return null;
-  return { date: d.localDate, restDay: (a?.settings.rest_days ?? [0]).includes(weekday(d.localDate)), closed: !!d.closed, blocks: d.blocks };
+  return { date: d.localDate, restDay: (a?.settings.rest_days ?? [0]).includes(weekday(d.localDate)), closed: !!d.closed, blocks: d.blocks, paceFrom: d.paceFrom ?? null };
 }
 
 // ── the plan, persisted per user ─────────────────────────────────────────────────────────────────
@@ -107,7 +107,7 @@ function crossCheck() {
     const r = await supabase.rpc(RPC.pace, { p_date: day.date });
     if (r.error || !r.data) return;
     const server = r.data as unknown as Pace;
-    const here = paceAt(day.blocks, -1);
+    const here = paceAt(day.blocks, -1, day.paceFrom ?? null);
     // Another device (or the web app) changed the day: take the server's copy.
     if (server.total !== here.total || server.done !== here.done || server.closed !== day.closed) {
       void queryClient.invalidateQueries({ queryKey: ['day'] });
@@ -152,7 +152,7 @@ export function usePaceKeeper(uid: string | null) {
   // rebuilds itself from scratch when they differ from what it was scheduled under.
   const facts = useMemo(() => [factsOf(today.data, account), factsOf(tomorrow.data, account)] as const, [today.data, tomorrow.data, account]);
   const sounds = useSoundsOn();
-  const doneCount = facts[0] ? paceAt(facts[0].blocks, -1).done : 0;
+  const doneCount = facts[0] ? paceAt(facts[0].blocks, -1, facts[0].paceFrom ?? null).done : 0;
 
   useEffect(() => {
     latest = facts[0];
@@ -252,7 +252,7 @@ export function usePaceView(uid: string | null, day: DayData | undefined, opts: 
   const settings = settingsOf(account);
   const clock = localClock(settings.zone, now);
   if (clock.date !== facts.date) return null;
-  const pace = paceAt(facts.blocks, clock.minutes);
+  const pace = paceAt(facts.blocks, clock.minutes, facts.paceFrom ?? null);
   const open = openTasks(facts.blocks);
   const snoozed = (kv.getJSON<number>(snoozeKey(uid)) ?? 0) > now;
   const answered = kv.getJSON<boolean>(sweepKey(uid, facts.date)) === true;

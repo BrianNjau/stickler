@@ -6,6 +6,7 @@ import { updateCapacity, useAccount } from '@/lib/account';
 import { useAuth } from '@/lib/auth';
 import {
   activeGoal,
+  cleanDestination,
   constraintsOf,
   createGoal,
   loadDraft,
@@ -18,6 +19,8 @@ import {
 import { formatDuration } from '@/lib/time';
 import { haptic, radius, size, Skeleton, space, Stepper, Text, TextField, useTheme } from '@/ui';
 import { Check } from '@/ui/icons';
+
+import { destinationCopy, DestinationField } from '../destination';
 
 import { horizonOptions, intakeCopy } from './copy';
 import { useIntake } from './IntakeContext';
@@ -44,7 +47,7 @@ function GoalForm({ initial, resumed }: { initial: GoalRow | null; resumed: bool
     try {
       const goal = initial ? await updateGoal(initial.id, { raw_input: text }) : await createGoal(user.id, text);
       setGoal(goal);
-      router.push('/intake/why');
+      router.push('/intake/destination');
     } catch {
       setError(SAVE_FAILED);
     } finally {
@@ -125,7 +128,45 @@ export function GoalStep() {
   return <GoalForm key={goal?.id ?? 'new'} initial={goal} resumed={resumed} />;
 }
 
-// ── (b) Why it matters ─────────────────────────────────────────────────────────────────────────
+// ── (b) Where it goes ──────────────────────────────────────────────────────────────────────────
+
+/** What finishing this gets them, in their own words: one per goal, and never left blank. */
+export function DestinationStep() {
+  const { goal, setGoal } = useIntake();
+  const [text, setText] = useState(goal?.destination ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const c = destinationCopy;
+  if (!goal) return <Redirect href="/intake" />;
+  const value = cleanDestination(text);
+
+  const next = async () => {
+    if (!value) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setGoal(await updateGoal(goal.id, { destination: value }));
+      router.push('/intake/why');
+    } catch {
+      setError(SAVE_FAILED);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <WizardStep step={2} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} nextDisabled={!value} busy={busy} error={error}>
+      <DestinationField value={text} onChange={setText} autoFocus={!goal.destination} />
+      {text.trim().length > 0 && !value && (
+        <Text variant="small" color="ink2">
+          {c.tooShort}
+        </Text>
+      )}
+    </WizardStep>
+  );
+}
+
+// ── (c) Why it matters ─────────────────────────────────────────────────────────────────────────
 
 export function WhyStep() {
   const { goal, setGoal } = useIntake();
@@ -149,14 +190,14 @@ export function WhyStep() {
   };
 
   return (
-    <WizardStep step={2} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} busy={busy} error={error}
+    <WizardStep step={3} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} busy={busy} error={error}
       nextLabel={text.trim() ? intakeCopy.next : 'Skip for now'}>
       <TextField label={c.label} placeholder={c.placeholder} value={text} onChangeText={setText} multiline maxLength={400} />
     </WizardStep>
   );
 }
 
-// ── (c) Horizon ──────────────────────────────────────────────────────────────────────────────
+// ── (d) Horizon ──────────────────────────────────────────────────────────────────────────────
 
 export function HorizonStep() {
   const { theme } = useTheme();
@@ -181,7 +222,7 @@ export function HorizonStep() {
   };
 
   return (
-    <WizardStep step={3} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} busy={busy} error={error}>
+    <WizardStep step={4} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} busy={busy} error={error}>
       <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={c.title}>
         {horizonOptions.map((o) => {
           const on = o.value === value;
@@ -218,7 +259,7 @@ export function HorizonStep() {
   );
 }
 
-// ── (d) Hours and constraints ────────────────────────────────────────────────────────────────
+// ── (e) Hours and constraints ────────────────────────────────────────────────────────────────
 
 function HoursForm({ goal, capacity }: { goal: GoalRow; capacity: number }) {
   const { user } = useAuth();
@@ -250,7 +291,7 @@ function HoursForm({ goal, capacity }: { goal: GoalRow; capacity: number }) {
   };
 
   return (
-    <WizardStep step={4} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} busy={busy} error={error}>
+    <WizardStep step={5} eyebrow={c.eyebrow} title={c.title} body={c.body} onNext={next} busy={busy} error={error}>
       <Stepper label="Focus time a day" value={minutes} min={15} max={960} step={15} format={formatDuration} onChange={setMinutes} />
       <Text variant="small" color="ink2">
         That’s about <Text variant="mono">{Math.round((minutes * 5) / 60)}</Text> hours a week on a five-day week.
@@ -266,7 +307,7 @@ export function HoursStep() {
   if (!goal) return <Redirect href="/intake" />;
   if (!account) {
     return (
-      <WizardStep step={4} eyebrow={intakeCopy.hours.eyebrow} title={intakeCopy.hours.title} onNext={() => {}} nextDisabled>
+      <WizardStep step={5} eyebrow={intakeCopy.hours.eyebrow} title={intakeCopy.hours.title} onNext={() => {}} nextDisabled>
         <Skeleton height={size.hit} rounded={radius.control} />
       </WizardStep>
     );
